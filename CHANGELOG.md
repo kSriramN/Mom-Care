@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added opt-in audited correction and removal of handover, medical record, and appointment notes.
+
 ## 0.1.0
 
 - Added the responsive SevaSetu PWA with light and dark themes, caregiver sign-in, patient switching, and daily care dashboard.

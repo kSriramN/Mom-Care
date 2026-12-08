@@ -31,7 +31,7 @@ beforeAll(async () => {
     grant select,insert on storage.objects to authenticated;
     create publication supabase_realtime;
   `)
-  for (const migration of ['001_foundation', '002_finance_ledger', '003_care_safeguards']) {
+  for (const migration of ['001_foundation', '002_finance_ledger', '003_care_safeguards', '004_care_note_corrections']) {
     await db.exec(await readFile(new URL(`../../supabase/migrations/${migration}.sql`, import.meta.url), 'utf8'))
   }
   await actAs(owner)
@@ -154,4 +154,31 @@ it('rejects overlapping verified plans and audits a confirmed uncertain-dose res
   expect((await db.query('select entity_id,reason from public.care_archive_log where patient_id=$1', [patient])).rows)
     .toEqual([{ entity_id: plan, reason: 'Fixture archive' }])
   expect((await db.query('select status from public.dose_occurrences where id=$1', [dose])).rows).toEqual([{ status: 'not_given' }])
+})
+
+it('limits note amendments and removals and preserves previous text in owner-only history', async () => {
+  await actAs(caregiver)
+  const inserted = await db.query<{ id: string }>(
+    "insert into public.observations(patient_id,notes) values($1,'Fictional note') returning id", [patient])
+  const id = inserted.rows[0].id
+  const amend = "select public.correct_care_note($1,'observations',$2,$3,$4)"
+  await actAs(owner)
+  await db.query("select public.set_caregiver($1,$2,'viewer',false), public.set_caregiver($1,$3,'caregiver',false)", [patient, viewer, outsider])
+  await actAs(viewer)
+  await expect(db.query(amend, [patient, id, 'Fictional note', 'Denied'])).rejects.toThrow(/access denied/)
+  await actAs(outsider)
+  await expect(db.query(amend, [patient, id, 'Fictional note', 'Denied'])).rejects.toThrow(/access denied/)
+  await actAs(caregiver)
+  await db.query(amend, [patient, id, 'Fictional note', 'Amended fictional note'])
+  await expect(db.query(amend, [patient, id, 'Fictional note', null])).rejects.toThrow(/Note changed/)
+  expect((await db.query('select * from public.care_note_revisions where entity_id=$1', [id])).rows).toEqual([])
+  await actAs(owner)
+  await db.query(amend, [patient, id, 'Amended fictional note', null])
+  expect((await db.query('select id from public.observations where id=$1', [id])).rows).toEqual([])
+  expect((await db.query('select action,previous_note from public.care_note_revisions where entity_id=$1 order by changed_at', [id])).rows)
+    .toEqual([{ action: 'amend', previous_note: 'Fictional note' }, { action: 'remove', previous_note: 'Amended fictional note' }])
+  const record = (await db.query<{ id: string }>(
+    "insert into public.medical_records(patient_id,title,record_type,notes) values($1,'Fixture summary','Report','Fictional note') returning id", [patient])).rows[0].id
+  await db.query("select public.correct_care_note($1,'medical_records',$2,'Fictional note',null)", [patient, record])
+  expect((await db.query('select notes from public.medical_records where id=$1', [record])).rows).toEqual([{ notes: null }])
 })

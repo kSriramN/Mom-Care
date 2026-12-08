@@ -11,6 +11,11 @@ export function createCareStore(client: SupabaseClient): CareStore {
     return data as T
   }
   return {
+    async correctNote(p_patient, p_entity, p_id, p_expected, p_note) {
+      const { error } = await client.rpc('correct_care_note', { p_patient, p_entity, p_id, p_expected, p_note })
+      if (error?.code === '40001') throw new Error('This note changed. Refresh before trying again.')
+      if (error) throw new Error('The note could not be changed. Check your permissions and try again.')
+    },
     eventBalances: (p_patient, p_event) => rpc('expense_balances', { p_patient, p_event }),
     createEvent: (p_patient, p_title, p_start, p_end) => rpc('create_expense_event', { p_patient, p_title, p_start, p_end }),
     addParticipant: (p_patient, p_event, p_name) => rpc('add_expense_participant', { p_patient, p_event, p_name }),
