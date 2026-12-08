@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
+
+- Added owner-reviewed patient JSON import and export, with atomic imports and unverified plans.
+- Displayed the app version under More.
 
 - Added opt-in audited correction and removal of handover, medical record, and appointment notes.
 

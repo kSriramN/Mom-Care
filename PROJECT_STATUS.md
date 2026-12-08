@@ -16,6 +16,8 @@
 - Note corrections for handover, medical records, and appointments. Owners can correct any such note for their patient, and caregivers can correct their own. Removal hides the handover or clears the record or appointment note while retaining the previous text in the owner-only audit table.
 - No live migration or deployment was performed during development. Verify the incremental migrations against a dedicated staging Supabase instance with fictional accounts before applying them to the existing project.
 
+- JSON transfer for patient owners, with a review step, transactional import, and duplicate protection. Attachments and care logs remain in the app. Version appears under More.
+
 ## Pending
 
 - Email invitation and password recovery UX, display names for caregivers, and live access-revocation propagation across already open tabs. Database permissions apply to each request. The UI also rechecks when refocused.

@@ -11,6 +11,7 @@ export function createCareStore(client: SupabaseClient): CareStore {
     return data as T
   }
   return {
+    importPatient: (p_patient, p_data) => rpc<boolean>('import_patient_transfer', { p_patient, p_data }),
     async correctNote(p_patient, p_entity, p_id, p_expected, p_note) {
       const { error } = await client.rpc('correct_care_note', { p_patient, p_entity, p_id, p_expected, p_note })
       if (error?.code === '40001') throw new Error('This note changed. Refresh before trying again.')

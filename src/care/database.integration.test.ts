@@ -31,7 +31,7 @@ beforeAll(async () => {
     grant select,insert on storage.objects to authenticated;
     create publication supabase_realtime;
   `)
-  for (const migration of ['001_foundation', '002_finance_ledger', '003_care_safeguards', '004_care_note_corrections']) {
+  for (const migration of ['001_foundation', '002_finance_ledger', '003_care_safeguards', '004_care_note_corrections', '005_patient_transfer']) {
     await db.exec(await readFile(new URL(`../../supabase/migrations/${migration}.sql`, import.meta.url), 'utf8'))
   }
   await actAs(owner)
@@ -181,4 +181,35 @@ it('limits note amendments and removals and preserves previous text in owner-onl
     "insert into public.medical_records(patient_id,title,record_type,notes) values($1,'Fixture summary','Report','Fictional note') returning id", [patient])).rows[0].id
   await db.query("select public.correct_care_note($1,'medical_records',$2,'Fictional note',null)", [patient, record])
   expect((await db.query('select notes from public.medical_records where id=$1', [record])).rows).toEqual([{ notes: null }])
+})
+
+it('imports drafts atomically for owners and tolerates identical retries', async () => {
+  const payload = {
+    format: 'sevasetu-patient', version: 1,
+    profile: { conditions: 'Fixture profile' },
+    medical_records: [{ title: 'Imported fixture', record_type: 'Report', record_date: '2027-01-02' }],
+    medication_schedules: [{
+      name: 'Fictional draft medicine', dose: 'Fixture amount', route: 'Fixture route', schedule_type: 'fixed',
+      times_local: ['08:00'], timezone: 'Asia/Kolkata', starts_on: '2027-01-02', verified_at: '2027-01-02T00:00:00Z',
+    }],
+    diet_plans: [{ description: 'Fictional draft feed', scheduled_time: '08:00' }],
+  }
+  const run = 'select public.import_patient_transfer($1,$2::jsonb) as imported'
+  await actAs(caregiver)
+  await expect(db.query(run, [patient, JSON.stringify(payload)])).rejects.toThrow(/owner/)
+  await actAs(owner)
+  const invalid = { ...payload, appointments: [{ title: 'Invalid fixture appointment', starts_at: 'invalid' }] }
+  await expect(db.query(run, [patient, JSON.stringify(invalid)])).rejects.toThrow()
+  expect((await db.query("select title from public.medical_records where title='Imported fixture'")).rows).toEqual([])
+  expect((await db.query(run, [patient, JSON.stringify(payload)])).rows).toEqual([{ imported: true }])
+  expect((await db.query(run, [patient, JSON.stringify(payload)])).rows).toEqual([{ imported: false }])
+  expect((await db.query("select name,verified_at,verified_by from public.medication_schedules where name='Fictional draft medicine'")).rows)
+    .toEqual([{ name: 'Fictional draft medicine', verified_at: null, verified_by: null }])
+  expect((await db.query("select description,verified_at from public.diet_plans where description='Fictional draft feed'")).rows)
+    .toEqual([{ description: 'Fictional draft feed', verified_at: null }])
+  expect((await db.query('select conditions from public.patients where id=$1', [patient])).rows).toEqual([{ conditions: 'Fixture profile' }])
+  const correction = { ...payload, profile: { conditions: 'Do not overwrite' } }
+  await db.query(run, [patient, JSON.stringify(correction)])
+  expect((await db.query('select conditions from public.patients where id=$1', [patient])).rows).toEqual([{ conditions: 'Fixture profile' }])
+  expect((await db.query("select title from public.medical_records where title='Imported fixture'")).rows).toHaveLength(1)
 })

@@ -34,6 +34,12 @@ async function fakeSupabase(page: Page) {
       const isAlpha = url.searchParams.get('patient_id') === 'eq.' + alpha
       return route.fulfill({ headers, json: [{ id: '1', title: isAlpha ? 'Fixture record A' : 'Fixture record B', record_type: 'Visit', record_date: '2027-01-01', notes: isAlpha ? 'Viewer fixture note' : betaNote, created_by: accountId }] })
     }
+    if (url.pathname === '/rest/v1/rpc/import_patient_transfer') {
+      const input = route.request().postDataJSON()
+      expect(input.p_patient).toBe(beta)
+      expect(input.p_data.observations).toEqual([{ notes: 'Fictional reviewed note' }])
+      return route.fulfill({ headers, json: true })
+    }
     if (url.pathname === '/rest/v1/rpc/correct_care_note') {
       const input = route.request().postDataJSON()
       expect(input.p_patient).toBe(beta)
@@ -79,6 +85,21 @@ test('signs in, scopes patient data, hides viewer edits and clears records on si
   await expect(page.getByText('Corrected fictional note')).toHaveCount(0)
   await expect(page.getByText('Fixture record B')).toBeVisible()
   await page.getByRole('button', { name: 'More', exact: true }).click()
+  await expect(page.getByText(/SevaSetu v\d+\.\d+\.\d+/)).toBeVisible()
+  await page.getByLabel('SevaSetu JSON file').setInputFiles({
+    name: 'sample.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({
+      format: 'sevasetu-patient', version: 1, observations: [{ notes: 'Fictional reviewed note' }],
+    })),
+  })
+  await expect(page.getByText('Handover notes (1)')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Import reviewed data' })).toBeDisabled()
+  await page.getByRole('checkbox', { name: 'I checked the patient and reviewed the import' }).check()
+  await page.getByRole('button', { name: 'Import reviewed data' }).click()
+  await expect(page.getByText('Import completed.')).toBeVisible()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download patient export' }).click()
+  expect((await download).suggestedFilename()).toBe('sevasetu-patient.json')
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page.getByRole('heading', { name: 'Caregiver sign-in' })).toBeVisible()
   await expect(page.getByRole('combobox', { name: 'Patient', exact: true })).toHaveCount(0)

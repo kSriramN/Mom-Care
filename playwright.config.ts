@@ -14,6 +14,7 @@ export default defineConfig({
       VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_browser_fixture',
       VITE_ENABLE_FINANCE_LEDGER: 'false',
       VITE_ENABLE_NOTE_CORRECTIONS: 'true',
+      VITE_ENABLE_PATIENT_TRANSFER: 'true',
     },
   },
 })
