@@ -1,0 +1,74 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { CareStore, Member, Patient, PatientDetails, Tables } from './care'
+
+const bucket = 'sevasetu-medical'
+const allowedFiles = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
+
+export function createCareStore(client: SupabaseClient): CareStore {
+  async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
+    const { data, error } = await client.rpc(name, args)
+    if (error) throw error
+    return data as T
+  }
+  return {
+    eventBalances: (p_patient, p_event) => rpc('expense_balances', { p_patient, p_event }),
+    createEvent: (p_patient, p_title, p_start, p_end) => rpc('create_expense_event', { p_patient, p_title, p_start, p_end }),
+    addParticipant: (p_patient, p_event, p_name) => rpc('add_expense_participant', { p_patient, p_event, p_name }),
+    recordExpense: input => rpc('record_expense', input),
+    settle: (p_request, p_patient, p_event, p_from, p_to, p_amount) => rpc('record_settlement', { p_request, p_patient, p_event, p_from, p_to, p_amount }),
+    reverseSettlement: (p_patient, p_event, p_settlement) => rpc('reverse_settlement', { p_patient, p_event, p_settlement }),
+    closeEvent: (p_patient, p_event) => rpc('close_expense_event', { p_patient, p_event }),
+    async patients(userId) {
+      const { data, error } = await client.from('patients')
+        .select('id,name,date_of_birth,conditions,allergies,emergency_contact,patient_members!inner(user_id,role,finance_access)')
+        .eq('patient_members.user_id', userId)
+        .order('name')
+      if (error) throw error
+      return (data as (PatientDetails & { id: string; patient_members: Member[] })[]).map(({ patient_members, ...patient }): Patient =>
+        ({ ...patient, membership: patient_members[0] }))
+    },
+    createPatient: (p_name, p_dob) => rpc<string>('create_patient', { p_name, p_dob }),
+    async updatePatient(id, data) {
+      const { data: updated, error } = await client.from('patients').update(data).eq('id', id).select('id').single()
+      if (error || !updated) throw error ?? new Error('Patient update was denied.')
+    },
+    async members(patient) {
+      const { data, error } = await client.from('patient_members').select('user_id,role,finance_access').eq('patient_id', patient)
+      if (error) throw error
+      return data as Member[]
+    },
+    setMember: (p_patient, p_user, p_role, p_finance) => rpc('set_caregiver', { p_patient, p_user, p_role, p_finance }),
+    revokeMember: (p_patient, p_user) => rpc('revoke_caregiver', { p_patient, p_user }),
+    async list(table, patient, order) {
+      const { data, error } = await client.from(table).select('*').eq('patient_id', patient).order(order, { ascending: false })
+      if (error) throw error
+      return data as Tables[typeof table][]
+    },
+    async add(table, patient, data) {
+      const result = await client.from(table).insert({ ...data, patient_id: patient })
+      if (result.error) throw result.error
+    },
+    archiveItem: (p_patient, p_entity, p_id, p_reason) => rpc('archive_care_item', { p_patient, p_entity, p_id, p_reason }),
+    reconcileDose: (p_id, p_status, p_notes) => rpc('reconcile_dose', { p_id, p_status, p_notes }),
+    createDose: (p_schedule, p_time) => rpc('create_dose', { p_schedule, p_time }),
+    claimDose: p_id => rpc('claim_dose', { p_id }),
+    finishDose: (p_id, p_status, p_notes) => rpc('finish_dose', { p_id, p_status, p_notes }),
+    async upload(patient, record, file) {
+      if (!allowedFiles.includes(file.type) || file.size === 0 || file.size > 10 * 1024 * 1024) {
+        throw new Error('Choose a PDF, JPEG, PNG, or WebP up to 10 MB.')
+      }
+      const path = `${patient}/${crypto.randomUUID()}`
+      const { error: uploadError } = await client.storage.from(bucket).upload(path, file, { contentType: file.type })
+      if (uploadError) throw new Error('File upload failed.')
+      const { error } = await client.from('documents').insert({ patient_id: patient, record_id: record, filename: file.name, object_path: path })
+      if (error) {
+        throw new Error('The file was uploaded privately, but linking failed. Ask an administrator to reconcile the upload.')
+      }
+    },
+    async openDocument(path) {
+      const { data, error } = await client.storage.from(bucket).download(path, {}, { cache: 'no-store' })
+      if (error || !data) throw new Error('The private file could not be downloaded.')
+      return data
+    },
+  }
+}

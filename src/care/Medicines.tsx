@@ -1,0 +1,120 @@
+import { ArchiveForm, careSafeguardsEnabled } from './ArchiveForm'
+import { useState } from 'react'
+import { Pill } from 'lucide-react'
+import type { CareStore, Outcome, Patient, Tables } from './care'
+import { EditForm, field, kolkataDate, kolkataTime, optional, useOperation } from './forms'
+import type { CareData } from './workspace'
+
+const statusLabel = { pending: 'Pending', claimed: 'Claimed', given: 'Given', not_given: 'Not given', uncertain: 'Uncertain' }
+
+function Dose({ dose, schedule, patient, store, refresh }: { dose: Tables['dose_occurrences']; schedule?: Tables['medication_schedules']; patient: Patient; store: CareStore; refresh: () => void }) {
+  const claim = useOperation('This dose could not be claimed. It may already be claimed or unavailable. Refresh before proceeding.')
+  const writer = patient.membership.role !== 'viewer'
+  return <li className="dose">
+    <div className="section-icon"><Pill size={20} aria-hidden="true" /></div>
+    <div className="dose-details">
+      <strong>{schedule?.name ?? 'Medicine'}</strong>
+      <p>{kolkataTime(dose.scheduled_at)}{schedule && ` · ${schedule.dose} · ${schedule.route}`}</p>
+      {schedule?.instructions && <p>{schedule.instructions}</p>}
+      {dose.status === 'pending' && writer && schedule?.verified_at && !schedule.archived_at &&
+        <button className="secondary" disabled={claim.busy} onClick={() => void claim.run(async () => {
+          try { await store.claimDose(dose.id) } finally { refresh() }
+        })}>Claim dose</button>}
+      {claim.error && <p className="error" role="alert">{claim.error}</p>}
+      {dose.status === 'claimed' && writer && dose.claimed_by === patient.membership.user_id &&
+        <EditForm label="Record outcome" save={async values => {
+          await store.finishDose(dose.id, field(values, 'outcome') as Outcome, optional(values, 'notes'))
+          refresh()
+        }}>
+          <label>Administration outcome<select name="outcome" required defaultValue="">
+            <option value="" disabled>Choose outcome</option><option value="given">Given</option>
+            <option value="not_given">Not given</option><option value="uncertain">Uncertain</option>
+          </select></label>
+          <label>Notes<textarea name="notes" /></label>
+        </EditForm>}
+      {dose.status === 'uncertain' && <p>Ask the care team to reconcile this dose before taking further action.</p>}
+      {dose.status === 'uncertain' && careSafeguardsEnabled && patient.membership.role === 'owner' &&
+        <details><summary>Reconcile confirmed outcome</summary>
+          <EditForm label="Record reconciled outcome" save={async values => {
+            const status = field(values, 'status') === 'given' ? 'given' : 'not_given'
+            await store.reconcileDose(dose.id, status, field(values, 'reason'))
+            refresh()
+          }}>
+            <label>Confirmed outcome<select name="status" required defaultValue="">
+              <option value="" disabled>Choose outcome</option><option value="given">Given</option><option value="not_given">Not given</option>
+            </select></label>
+            <label>Reason and confirmation<textarea name="reason" required /></label>
+          </EditForm>
+        </details>}
+    </div>
+    <span className={`status ${dose.status}`}>{statusLabel[dose.status]}</span>
+  </li>
+}
+
+export function Medicines({ patient, store, data, refresh }: { patient: Patient; store: CareStore; data: CareData; refresh: () => void }) {
+  const [date, setDate] = useState(kolkataDate)
+  const owner = patient.membership.role === 'owner'
+  const doses = data.doses.filter(dose => kolkataDate(new Date(dose.scheduled_at)) === date)
+    .sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at))
+  return <>
+    <section className="card">
+      <h2>Medication doses</h2>
+      <label>Care date<input type="date" value={date} onChange={event => setDate(event.target.value)} /></label>
+      {doses.length === 0 && <p>No medication doses are scheduled for this date.</p>}
+      <ul className="rows">{doses.map(dose => <Dose key={dose.id} dose={dose}
+        schedule={data.schedules.find(schedule => schedule.id === dose.schedule_id)}
+        patient={patient} store={store} refresh={refresh} />)}</ul>
+    </section>
+    <section className="card">
+      <h2>Medication plans</h2>
+      {data.schedules.length === 0 && <p>No medication plans have been added.</p>}
+      {data.schedules.map(schedule => <details className="record" key={schedule.id}>
+        <summary><strong>{schedule.name}</strong><span>{schedule.dose} · {schedule.route} · {schedule.schedule_type}</span></summary>
+        <p>{schedule.archived_at ? 'Archived' : schedule.verified_at ? 'Verified' : 'Unverified'} · Starts {schedule.starts_on}</p>
+        {schedule.instructions && <p>{schedule.instructions}</p>}
+        {owner && !schedule.archived_at && schedule.verified_at && schedule.schedule_type === 'fixed' && schedule.timezone === 'Asia/Kolkata' &&
+          <EditForm label="Prepare doses for date" save={async () => {
+            if (!date || date < schedule.starts_on || (schedule.ends_on && date > schedule.ends_on)) throw new Error('Select a date within the plan’s dates.')
+            try {
+              for (const time of new Set(schedule.times_local)) {
+                await store.createDose(schedule.id, new Date(`${date}T${time}+05:30`).toISOString())
+              }
+            } finally { refresh() }
+          }}><p>Prepare the recorded schedule times for {date || 'the selected date'}.</p></EditForm>}
+          {!schedule.archived_at && <ArchiveForm store={store} patient={patient} entity="medication_schedule" id={schedule.id} refresh={refresh} />}
+      </details>)}
+    </section>
+    {owner && <details className="card"><summary>Add a medication plan</summary>
+      <EditForm label="Save medication plan" save={async values => {
+        const type = field(values, 'type') as Tables['medication_schedules']['schedule_type']
+        const times = field(values, 'times').split(',').map(time => time.trim()).filter(Boolean)
+        if (type === 'fixed' && (!times.length || times.some(time => !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)))) {
+          throw new Error('Enter one or more 24-hour times in HH:MM format.')
+        }
+        const verified = values.has('verified')
+        if (verified && data.schedules.some(plan => plan.name.trim().toLowerCase() === field(values, 'name').toLowerCase() &&
+          !plan.archived_at && plan.verified_at && (!plan.ends_on || plan.ends_on >= field(values, 'start')) &&
+          (!optional(values, 'end') || plan.starts_on <= field(values, 'end')))) {
+          throw new Error('An overlapping verified plan is listed for this medicine. Reconcile the existing plan first.')
+        }
+        await store.add('medication_schedules', patient.id, {
+          name: field(values, 'name'), dose: field(values, 'dose'), route: field(values, 'route'),
+          schedule_type: type, times_local: type === 'fixed' ? [...new Set(times)] : [],
+          starts_on: field(values, 'start'), ends_on: optional(values, 'end'), timezone: 'Asia/Kolkata',
+          instructions: optional(values, 'instructions'),
+          verified_at: verified ? new Date().toISOString() : null,
+          verified_by: verified ? patient.membership.user_id : null,
+        })
+        refresh()
+      }}>
+        <label>Medicine name<input name="name" required /></label>
+        <div className="form-row"><label>Prescribed dose and unit<input name="dose" required /></label><label>Prescribed route<input name="route" required /></label></div>
+        <label>Schedule type<select name="type"><option value="fixed">Fixed times</option><option value="conditional">Conditional</option><option value="sos">As needed (SOS)</option></select></label>
+        <label>Fixed times (IST, comma-separated)<input name="times" placeholder="08:00, 20:00" /></label>
+        <div className="form-row"><label>Starts on<input name="start" type="date" defaultValue={kolkataDate()} required /></label><label>Ends on<input name="end" type="date" /></label></div>
+        <label>Prescriber instructions<textarea name="instructions" /></label>
+        <label className="check"><input type="checkbox" name="verified" /> I verified this plan against the treating clinician’s instructions</label>
+      </EditForm>
+    </details>}
+  </>
+}
