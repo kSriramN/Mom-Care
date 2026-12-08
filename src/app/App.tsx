@@ -1,3 +1,4 @@
+import { whatsappAppLink } from '../sharing/links'
 import { version } from '../../package.json'
 import { useEffect, useState } from 'react'
 import { FileText, HeartPulse, House, Moon, Settings, Sun, Wallet } from 'lucide-react'
@@ -95,6 +96,11 @@ export function App({ auth, care, configurationError }: { auth?: Auth; care?: Ca
             {page === 'Expenses' ? <SplitCalculator /> : <CalendarDraft />}
           </>}
         </>}
+        {page === 'More' && online && <section className="card"><h2>Share SevaSetu</h2>
+          <a className="secondary" href={whatsappAppLink(window.location.href)} target="_blank" rel="noreferrer">
+            Share app link on WhatsApp
+          </a>
+        </section>}
         {page === 'More' && <footer><small>SevaSetu v{version}</small></footer>}
       </main>
     </div>

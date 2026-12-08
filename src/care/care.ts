@@ -7,17 +7,17 @@ export type Patient = PatientDetails & { id: string; membership: Member }
 type Row = { id: string }
 export type Tables = {
   medical_records: Row & { created_by: string; title: string; record_type: string; record_date: string; notes: string | null; archived_at: string | null }
-  documents: Row & { record_id: string | null; filename: string; object_path: string }
-  medication_schedules: Row & { name: string; dose: string; route: string; instructions: string | null; schedule_type: 'fixed' | 'conditional' | 'sos'; times_local: string[]; timezone: string; starts_on: string; ends_on: string | null; verified_at: string | null; verified_by: string | null; archived_at: string | null }
-  dose_occurrences: Row & { schedule_id: string; scheduled_at: string; status: 'pending' | 'claimed' | Outcome; claimed_by: string | null }
+  documents: Row & { created_by: string; record_id: string | null; filename: string; object_path: string }
+  medication_schedules: Row & { record_id?: string | null; name: string; dose: string; route: string; instructions: string | null; schedule_type: 'fixed' | 'conditional' | 'sos'; times_local: string[]; timezone: string; starts_on: string; ends_on: string | null; verified_at: string | null; verified_by: string | null; archived_at: string | null }
+  dose_occurrences: Row & { schedule_id: string; scheduled_at: string; status: 'pending' | 'claimed' | Outcome; claimed_by: string | null; notes: string | null }
   diet_plans: Row & { description: string; quantity_ml: number | null; scheduled_time: string; instructions: string | null; verified_at: string | null; archived_at: string | null }
-  feed_logs: Row & { plan_id: string; scheduled_at: string; actual_ml: number | null; flush_ml: number | null; notes: string | null }
-  vitals: Row & { metric: string; value: number; unit: string; measured_at: string }
+  feed_logs: Row & { created_by: string; plan_id: string; scheduled_at: string; actual_ml: number | null; flush_ml: number | null; notes: string | null }
+  vitals: Row & { created_by: string; metric: string; value: number; unit: string; measured_at: string }
   observations: Row & { notes: string; created_at: string; created_by: string }
   appointments: Row & { created_by: string; title: string; starts_at: string; ends_at: string | null; location: string | null; notes: string | null }
-  expense_events: Row & { title: string; starts_on: string; status: 'open' | 'closed' }
-  expenses: Row & { event_id: string | null; title: string; category: string; amount_paise: number; paid_on: string; recurring?: boolean; payer_name?: string | null }
-  expense_participants: Row & { name: string; event_id: string }
+  expense_events: Row & { created_by: string; title: string; starts_on: string; status: 'open' | 'closed' }
+  expenses: Row & { created_by: string; event_id: string | null; title: string; category: string; amount_paise: number; paid_on: string; recurring?: boolean; payer_name?: string | null; notes: string | null }
+  expense_participants: Row & { created_by: string; name: string; event_id: string }
   settlements: Row & { event_id: string; from_participant: string; to_participant: string; amount_paise: number; paid_at: string; reverses_id?: string | null }
 }
 export type ArchiveEntity = 'medical_record' | 'medication_schedule' | 'diet_plan'
@@ -31,7 +31,12 @@ export type ExpenseInput = {
 }
 export type NoteEntity = 'observations' | 'medical_records' | 'appointments'
 
+export type TextEntity = 'medical_records' | 'documents' | 'appointments' | 'medication_schedules'
+  | 'diet_plans' | 'feed_logs' | 'dose_occurrences' | 'vitals' | 'expenses' | 'expense_events' | 'expense_participants'
+type TextValues = Record<string, string | null>
+
 export interface CareStore {
+  correctSavedText(patient: string, entity: TextEntity, id: string, expected: TextValues, values: TextValues): Promise<void>
   importPatient(patient: string, data: PatientTransfer): Promise<boolean>
   correctNote(patient: string, entity: NoteEntity, id: string, expected: string | null, note: string | null): Promise<void>
   eventBalances(patient: string, event: string): Promise<{ participant_id: string; balance: number }[]>

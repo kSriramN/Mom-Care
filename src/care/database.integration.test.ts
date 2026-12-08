@@ -31,7 +31,7 @@ beforeAll(async () => {
     grant select,insert on storage.objects to authenticated;
     create publication supabase_realtime;
   `)
-  for (const migration of ['001_foundation', '002_finance_ledger', '003_care_safeguards', '004_care_note_corrections', '005_patient_transfer']) {
+  for (const migration of ['001_foundation', '002_finance_ledger', '003_care_safeguards', '004_care_note_corrections', '005_patient_transfer', '006_saved_text_corrections']) {
     await db.exec(await readFile(new URL(`../../supabase/migrations/${migration}.sql`, import.meta.url), 'utf8'))
   }
   await actAs(owner)
@@ -212,4 +212,35 @@ it('imports drafts atomically for owners and tolerates identical retries', async
   await db.query(run, [patient, JSON.stringify(correction)])
   expect((await db.query('select conditions from public.patients where id=$1', [patient])).rows).toEqual([{ conditions: 'Fixture profile' }])
   expect((await db.query("select title from public.medical_records where title='Imported fixture'")).rows).toHaveLength(1)
+})
+
+it('audits text corrections, rejects stale edits, and protects required and verified fields', async () => {
+  await actAs(caregiver)
+  const record = (await db.query<{ id: string }>(
+    "insert into public.medical_records(patient_id,title,record_type,notes) values($1,'Initial fixture','Report','Optional fixture') returning id", [patient])).rows[0].id
+  const amend = 'select public.correct_saved_text($1,$2,$3,$4::jsonb,$5::jsonb)'
+  const args = (target: string, id: string, original: object, next: object) =>
+    [patient, target, id, JSON.stringify(original), JSON.stringify(next)]
+  await actAs(viewer)
+  await expect(db.query(amend, args('medical_records', record, { title: 'Initial fixture' }, { title: 'Denied' }))).rejects.toThrow(/access denied/)
+  await actAs(outsider)
+  await expect(db.query(amend, args('medical_records', record, { title: 'Initial fixture' }, { title: 'Denied' }))).rejects.toThrow(/access denied/)
+  await actAs(caregiver)
+  await expect(db.query(amend, args('medical_records', record, { title: 'Initial fixture' }, { title: null }))).rejects.toThrow(/required/)
+  await expect(db.query(amend, args('medical_records', record, { patient_id: patient }, { patient_id: null }))).rejects.toThrow(/Invalid text field/)
+  await db.query(amend, args('medical_records', record, { title: 'Initial fixture', notes: 'Optional fixture' },
+    { title: 'Corrected fixture', notes: null }))
+  await expect(db.query(amend, args('medical_records', record, { title: 'Initial fixture' }, { title: 'Stale edit' }))).rejects.toThrow(/Text changed/)
+  expect((await db.query('select title,notes from public.medical_records where id=$1', [record])).rows)
+    .toEqual([{ title: 'Corrected fixture', notes: null }])
+  expect((await db.query('select previous_values from public.saved_text_revisions where entity_id=$1', [record])).rows).toEqual([])
+  await actAs(owner)
+  expect((await db.query('select previous_values from public.saved_text_revisions where entity_id=$1', [record])).rows)
+    .toEqual([{ previous_values: { title: 'Initial fixture', notes: 'Optional fixture' } }])
+  const plan = (await db.query<{ id: string }>(`
+    insert into public.diet_plans(patient_id,description,scheduled_time,instructions,verified_at)
+    values($1,'Verified fixture','08:00','Fixture instructions',now()) returning id
+  `, [patient])).rows[0].id
+  await expect(db.query(amend, args('diet_plans', plan, { instructions: 'Fixture instructions' }, { instructions: null })))
+    .rejects.toThrow(/current state/)
 })

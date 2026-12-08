@@ -12,6 +12,7 @@ const jwt = [
 
 async function fakeSupabase(page: Page) {
   const seen: URL[] = []
+  let betaTitle = 'Fixture record B'
   let betaNote: string | null = 'Original fictional note'
   await page.route('http://127.0.0.1:55531/**', async route => {
     const url = new URL(route.request().url())
@@ -30,15 +31,29 @@ async function fakeSupabase(page: Page) {
       { id: alpha, name: 'Fictional Patient A', patient_members: [{ user_id: accountId, role: 'viewer', finance_access: false }] },
       { id: beta, name: 'Fictional Patient B', patient_members: [{ user_id: accountId, role: 'owner', finance_access: true }] },
     ] })
+    if (url.pathname === '/rest/v1/medication_schedules') return route.fulfill({ headers, json: [
+      { id: '1', name: 'Morning fixture medicine', dose: 'Fixture dose', route: 'Fixture route', schedule_type: 'fixed',
+        times_local: ['08:00:00'], timezone: 'Asia/Kolkata', starts_on: '2027-01-01', verified_at: '2027-01-01T00:00:00Z' },
+      { id: '2', name: 'Lunch fixture medicine', dose: 'Fixture dose', route: 'Fixture route', schedule_type: 'fixed',
+        times_local: ['14:00:00'], timezone: 'Asia/Kolkata', starts_on: '2027-01-01', verified_at: null },
+    ] })
     if (url.pathname === '/rest/v1/medical_records') {
       const isAlpha = url.searchParams.get('patient_id') === 'eq.' + alpha
-      return route.fulfill({ headers, json: [{ id: '1', title: isAlpha ? 'Fixture record A' : 'Fixture record B', record_type: 'Visit', record_date: '2027-01-01', notes: isAlpha ? 'Viewer fixture note' : betaNote, created_by: accountId }] })
+      return route.fulfill({ headers, json: [{ id: '1', title: isAlpha ? 'Fixture record A' : betaTitle, record_type: 'Visit', record_date: '2027-01-01', notes: isAlpha ? 'Viewer fixture note' : betaNote, created_by: accountId }] })
     }
     if (url.pathname === '/rest/v1/rpc/import_patient_transfer') {
       const input = route.request().postDataJSON()
       expect(input.p_patient).toBe(beta)
       expect(input.p_data.observations).toEqual([{ notes: 'Fictional reviewed note' }])
       return route.fulfill({ headers, json: true })
+    }
+    if (url.pathname === '/rest/v1/rpc/correct_saved_text') {
+      const input = route.request().postDataJSON()
+      expect(input.p_patient).toBe(beta)
+      expect(input.p_entity).toBe('medical_records')
+      expect(input.p_expected).toEqual({ title: betaTitle, record_type: 'Visit' })
+      betaTitle = input.p_values.title
+      return route.fulfill({ headers, status: 204 })
     }
     if (url.pathname === '/rest/v1/rpc/correct_care_note') {
       const input = route.request().postDataJSON()
@@ -55,6 +70,7 @@ async function fakeSupabase(page: Page) {
 
 test('signs in, scopes patient data, hides viewer edits and clears records on sign-out', async ({ page }) => {
   const seen = await fakeSupabase(page)
+  await page.clock.setFixedTime(new Date('2027-01-01T03:00:00Z'))
   await page.goto('/')
   await page.getByLabel('Email').fill(user.email)
   await page.getByLabel('Password').fill('incorrect')
@@ -64,12 +80,19 @@ test('signs in, scopes patient data, hides viewer edits and clears records on si
   await page.getByLabel('Password').fill('fictional-password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByRole('combobox', { name: 'Patient', exact: true })).toHaveValue(alpha)
+  await expect(page.getByRole('button', { name: 'Morning', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText('Morning fixture medicine', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: 'Lunch', exact: true }).click()
+  await expect(page.getByText('Morning fixture medicine', { exact: false })).toHaveCount(0)
+  await expect(page.getByText('Lunch fixture medicine', { exact: false })).toBeVisible()
+  await expect(page.getByText('Unverified', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Records', exact: true }).click()
   await expect(page.getByText('Fixture record A')).toBeVisible()
   await expect(page.getByText('Add record')).toHaveCount(0)
   await page.getByText('Fixture record A').click()
   await expect(page.getByText('Viewer fixture note')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Edit note' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Edit saved text' })).toHaveCount(0)
   expect(seen.some(url => url.pathname === '/rest/v1/expenses')).toBe(false)
   await page.getByRole('combobox', { name: 'Patient', exact: true }).selectOption(beta)
   await expect(page.getByText('Fixture record B')).toBeVisible()
@@ -84,8 +107,13 @@ test('signs in, scopes patient data, hides viewer edits and clears records on si
   await page.getByRole('button', { name: 'Remove note' }).click()
   await expect(page.getByText('Corrected fictional note')).toHaveCount(0)
   await expect(page.getByText('Fixture record B')).toBeVisible()
+  await page.getByRole('button', { name: 'Edit saved text' }).click()
+  await page.getByRole('textbox', { name: 'Record title' }).fill('Amended record title')
+  await page.getByRole('button', { name: 'Save text changes' }).click()
+  await expect(page.getByText('Amended record title')).toBeVisible()
   await page.getByRole('button', { name: 'More', exact: true }).click()
   await expect(page.getByText(/SevaSetu v\d+\.\d+\.\d+/)).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Share app link on WhatsApp' })).toHaveAttribute('href', /https:\/\/wa\.me\//)
   await page.getByLabel('SevaSetu JSON file').setInputFiles({
     name: 'sample.json', mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify({

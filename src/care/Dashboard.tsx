@@ -1,3 +1,4 @@
+import { PeriodSchedule } from './PeriodSchedule'
 import { Activity, CalendarDays, Clock, Pill, Utensils } from 'lucide-react'
 import { kolkataDate, kolkataTime, localInstant } from './forms'
 import type { CareData } from './workspace'
@@ -24,6 +25,7 @@ export function Dashboard({ data, openCare }: { data: CareData; openCare: (tab: 
     })),
   ].filter(item => new Date(item.time) >= now).sort((a, b) => a.time.localeCompare(b.time))[0]
   return <>
+    <PeriodSchedule data={data} openCare={openCare} />
     <section className="card">
       <h2>Today’s care progress</h2>
       <p>{given + fed} of {total} prepared doses and verified feedings logged</p>

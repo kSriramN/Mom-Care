@@ -16,6 +16,19 @@ export function CreatePatient({ store, created }: { store: CareStore; created: (
   </details>
 }
 
+function ClearProfileField({ name, label, value, multiline }: {
+  name: string; label: string; value: string | null; multiline?: boolean
+}) {
+  const [text, setText] = useState(value ?? '')
+  return <div className="saved-field">
+    <label>{label}{multiline
+      ? <textarea name={name} value={text} onChange={event => setText(event.target.value)} />
+      : <input name={name} value={text} onChange={event => setText(event.target.value)} />}
+    </label>
+    <button className="secondary" type="button" disabled={!text} onClick={() => setText('')}>Clear {label.toLowerCase()}</button>
+  </div>
+}
+
 export function PatientProfile({ store, patient, refresh }: { store: CareStore; patient: Patient; refresh: () => void }) {
   const [members, setMembers] = useState<Member[]>([])
   const [revision, setRevision] = useState(0)
@@ -44,9 +57,9 @@ export function PatientProfile({ store, patient, refresh }: { store: CareStore; 
       }}>
         <label>Patient name<input name="name" defaultValue={patient.name} required maxLength={140} /></label>
         <label>Date of birth<input name="date_of_birth" type="date" defaultValue={patient.date_of_birth ?? ''} /></label>
-        <label>Conditions<textarea name="conditions" defaultValue={patient.conditions ?? ''} /></label>
-        <label>Allergies<textarea name="allergies" defaultValue={patient.allergies ?? ''} /></label>
-        <label>Emergency contact<input name="emergency_contact" defaultValue={patient.emergency_contact ?? ''} /></label>
+        <ClearProfileField key={JSON.stringify(['conditions', patient.conditions])} name="conditions" label="Conditions" value={patient.conditions} multiline />
+        <ClearProfileField key={JSON.stringify(['allergies', patient.allergies])} name="allergies" label="Allergies" value={patient.allergies} multiline />
+        <ClearProfileField key={JSON.stringify(['contact', patient.emergency_contact])} name="emergency_contact" label="Emergency contact" value={patient.emergency_contact} />
       </EditForm> : <dl>
         <div><dt>Name</dt><dd>{patient.name}</dd></div>
         <div><dt>Date of birth</dt><dd>{patient.date_of_birth ?? '—'}</dd></div>

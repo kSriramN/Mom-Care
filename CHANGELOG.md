@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+- Added Morning, Lunch, and Dinner dashboard views and a WhatsApp link for sharing the app.
+
+- Added edit and clear controls for saved patient text, with role checks, stale-edit protection, and audit history. Verified plans can be copied into corrected unverified drafts.
+
 ## 0.2.0
 
 - Added owner-reviewed patient JSON import and export, with atomic imports and unverified plans.

@@ -1,3 +1,4 @@
+import { SavedTextEditor } from './SavedTextEditor'
 import { NoteControls } from './NoteControls'
 import type { CareStore, Patient } from './care'
 import { EditForm, field, kolkataDate, kolkataTime, localInstant, optional } from './forms'
@@ -9,8 +10,13 @@ export function Updates({ patient, store, data, refresh }: { patient: Patient; s
   const writer = patient.membership.role !== 'viewer'
   return <>
     <section className="card"><h2>Vitals</h2>
-      <ul className="rows">{data.vitals.map(vital => <li key={vital.id}>
+      <ul className="rows">{data.vitals.map(vital => <li className="stack" key={vital.id}>
         <strong>{vital.metric}</strong><span>{vital.value} {vital.unit} · {kolkataDate(new Date(vital.measured_at))} {kolkataTime(vital.measured_at)}</span>
+        <SavedTextEditor store={store} patient={patient} entity="vitals" id={vital.id} author={vital.created_by}
+          refresh={refresh} fields={[
+            { key: 'metric', label: 'Recorded metric', value: vital.metric, required: true },
+            { key: 'unit', label: 'Recorded unit', value: vital.unit, required: true },
+          ]} />
       </li>)}</ul>
       {!data.vitals.length && <p>No vitals have been logged.</p>}
       {writer && <details><summary>Log a vital</summary><EditForm label="Save vital" save={async values => {
@@ -46,6 +52,11 @@ export function Appointments({ patient, store, data, refresh }: { patient: Patie
     <ul className="rows">{data.appointments.map(item => <li className="stack" key={item.id}>
       <strong>{item.title}</strong><p>{kolkataDate(new Date(item.starts_at))} {kolkataTime(item.starts_at)} {item.location && `· ${item.location}`}</p>
       {item.notes && <p>{item.notes}</p>}
+      <SavedTextEditor store={store} patient={patient} entity="appointments" id={item.id} author={item.created_by}
+        refresh={refresh} fields={[
+          { key: 'title', label: 'Appointment title', value: item.title, required: true },
+          { key: 'location', label: 'Location', value: item.location },
+        ]} />
       <NoteControls store={store} patient={patient} entity="appointments" item={item} refresh={refresh} />
     </li>)}</ul>
     {!data.appointments.length && <p>No appointments have been added.</p>}
