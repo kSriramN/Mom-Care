@@ -1,3 +1,4 @@
+import { NoteControls } from './NoteControls'
 import type { CareStore, Patient } from './care'
 import { EditForm, field, kolkataDate, kolkataTime, localInstant, optional } from './forms'
 import type { CareData } from './workspace'
@@ -27,6 +28,7 @@ export function Updates({ patient, store, data, refresh }: { patient: Patient; s
     <section className="card"><h2>Observations and handover</h2>
       <ul className="rows">{data.observations.map(item => <li className="stack" key={item.id}>
         <p>{item.notes}</p><small>{kolkataDate(new Date(item.created_at))} {kolkataTime(item.created_at)} · {item.created_by === patient.membership.user_id ? 'You' : item.created_by}</small>
+        <NoteControls store={store} patient={patient} entity="observations" item={item} refresh={refresh} />
       </li>)}</ul>
       {!data.observations.length && <p>No handover notes have been logged.</p>}
       {writer && <EditForm label="Post handover note" save={async values => {
@@ -44,6 +46,7 @@ export function Appointments({ patient, store, data, refresh }: { patient: Patie
     <ul className="rows">{data.appointments.map(item => <li className="stack" key={item.id}>
       <strong>{item.title}</strong><p>{kolkataDate(new Date(item.starts_at))} {kolkataTime(item.starts_at)} {item.location && `· ${item.location}`}</p>
       {item.notes && <p>{item.notes}</p>}
+      <NoteControls store={store} patient={patient} entity="appointments" item={item} refresh={refresh} />
     </li>)}</ul>
     {!data.appointments.length && <p>No appointments have been added.</p>}
     {patient.membership.role !== 'viewer' && <details><summary>Add appointment</summary>

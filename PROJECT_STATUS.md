@@ -13,7 +13,8 @@
 
 - Medical expenses, a recurring flag, hospitalisation and other expense events, manual participant creation, single-payer expense entries with transactional allocations, partial/full settlement entries, reversal, and closing a settled event.
 - Owner archiving of records and plans with a reason, server-side overlap checks for newly verified plans with the same normalized name, and an audited resolution for an uncertain dose.
-- No live migration or deployment was performed during development. Verify both migrations against a dedicated staging Supabase instance with fictional accounts before applying them to the existing project.
+- Note corrections for handover, medical records, and appointments. Owners can correct any such note for their patient, and caregivers can correct their own. Removal hides the handover or clears the record or appointment note while retaining the previous text in the owner-only audit table.
+- No live migration or deployment was performed during development. Verify the incremental migrations against a dedicated staging Supabase instance with fictional accounts before applying them to the existing project.
 
 ## Pending
 

@@ -21,7 +21,8 @@ Create password-enabled caregiver accounts in Supabase Auth. In the app, a signe
 - [001_foundation.sql](supabase/migrations/001_foundation.sql) is the supplied baseline. The existing project already has this migration. Keep it as a schema reference and use it to bootstrap a new dedicated development database.
 - [002_finance_ledger.sql](supabase/migrations/002_finance_ledger.sql) adds transactional expense and settlement RPCs. After staging validation and application, set `VITE_ENABLE_FINANCE_LEDGER=true` and rebuild.
 - [003_care_safeguards.sql](supabase/migrations/003_care_safeguards.sql) adds audited archiving, overlap protection for newly verified medication plans, and owner reconciliation of uncertain outcomes. After staging validation and application, set `VITE_ENABLE_CARE_SAFEGUARDS=true` and rebuild.
-- Both optional features default to off. The database still enforces all authorization when the UI features are enabled. Review the [project status](PROJECT_STATUS.md) before applying migrations to the existing project.
+- [004_care_note_corrections.sql](supabase/migrations/004_care_note_corrections.sql) adds audited editing and removal of handover, health record, and appointment notes. It depends on the baseline. After staging validation and application, set `VITE_ENABLE_NOTE_CORRECTIONS=true` and rebuild.
+- All optional features default to off. The database still enforces all authorization when the UI features are enabled. Review the [project status](PROJECT_STATUS.md) before applying migrations to the existing project.
 - In Netlify, connect the repository and set the same `VITE_*` build variables under environment settings. Netlify reads the build command and publish directory from `netlify.toml`. Deployment is separate from applying SQL.
 
 ## Development checks

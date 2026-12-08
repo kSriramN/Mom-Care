@@ -1,3 +1,4 @@
+import { NoteControls } from './NoteControls'
 import { ArchiveForm } from './ArchiveForm'
 import { useState } from 'react'
 import type { CareStore, Patient } from './care'
@@ -32,6 +33,7 @@ export function Records({ patient, store, data, refresh }: { patient: Patient; s
       {records.map(record => <details className="record" key={record.id}>
         <summary><strong>{record.title}</strong><span>{record.record_type} · {record.record_date}</span></summary>
         {record.notes && <p>{record.notes}</p>}
+        <NoteControls store={store} patient={patient} entity="medical_records" item={record} refresh={refresh} />
         <ul className="rows">{data.documents.filter(file => file.record_id === record.id).map(file => <li key={file.id}>
           <span>{file.filename}</span>
           <button className="secondary" disabled={download.busy} onClick={() => void download.run(async () => {

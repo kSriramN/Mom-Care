@@ -4,7 +4,7 @@ export type PatientDetails = { name: string; date_of_birth: string | null; condi
 export type Patient = PatientDetails & { id: string; membership: Member }
 type Row = { id: string }
 export type Tables = {
-  medical_records: Row & { title: string; record_type: string; record_date: string; notes: string | null; archived_at: string | null }
+  medical_records: Row & { created_by: string; title: string; record_type: string; record_date: string; notes: string | null; archived_at: string | null }
   documents: Row & { record_id: string | null; filename: string; object_path: string }
   medication_schedules: Row & { name: string; dose: string; route: string; instructions: string | null; schedule_type: 'fixed' | 'conditional' | 'sos'; times_local: string[]; timezone: string; starts_on: string; ends_on: string | null; verified_at: string | null; verified_by: string | null; archived_at: string | null }
   dose_occurrences: Row & { schedule_id: string; scheduled_at: string; status: 'pending' | 'claimed' | Outcome; claimed_by: string | null }
@@ -12,7 +12,7 @@ export type Tables = {
   feed_logs: Row & { plan_id: string; scheduled_at: string; actual_ml: number | null; flush_ml: number | null; notes: string | null }
   vitals: Row & { metric: string; value: number; unit: string; measured_at: string }
   observations: Row & { notes: string; created_at: string; created_by: string }
-  appointments: Row & { title: string; starts_at: string; ends_at: string | null; location: string | null; notes: string | null }
+  appointments: Row & { created_by: string; title: string; starts_at: string; ends_at: string | null; location: string | null; notes: string | null }
   expense_events: Row & { title: string; starts_on: string; status: 'open' | 'closed' }
   expenses: Row & { event_id: string | null; title: string; category: string; amount_paise: number; paid_on: string; recurring?: boolean; payer_name?: string | null }
   expense_participants: Row & { name: string; event_id: string }
@@ -27,7 +27,10 @@ export type ExpenseInput = {
   p_amount: number; p_paid_on: string; p_recurring: boolean; p_payer_name: string | null;
   p_payer: string | null; p_participants: string[]; p_shares: number[];
 }
+export type NoteEntity = 'observations' | 'medical_records' | 'appointments'
+
 export interface CareStore {
+  correctNote(patient: string, entity: NoteEntity, id: string, expected: string | null, note: string | null): Promise<void>
   eventBalances(patient: string, event: string): Promise<{ participant_id: string; balance: number }[]>
   createEvent(patient: string, title: string, start: string, end: string | null): Promise<void>
   addParticipant(patient: string, event: string, name: string): Promise<void>

@@ -12,6 +12,7 @@ const jwt = [
 
 async function fakeSupabase(page: Page) {
   const seen: URL[] = []
+  let betaNote: string | null = 'Original fictional note'
   await page.route('http://127.0.0.1:55531/**', async route => {
     const url = new URL(route.request().url())
     seen.push(url)
@@ -31,7 +32,15 @@ async function fakeSupabase(page: Page) {
     ] })
     if (url.pathname === '/rest/v1/medical_records') {
       const isAlpha = url.searchParams.get('patient_id') === 'eq.' + alpha
-      return route.fulfill({ headers, json: [{ id: '1', title: isAlpha ? 'Fixture record A' : 'Fixture record B', record_type: 'Visit', record_date: '2027-01-01' }] })
+      return route.fulfill({ headers, json: [{ id: '1', title: isAlpha ? 'Fixture record A' : 'Fixture record B', record_type: 'Visit', record_date: '2027-01-01', notes: isAlpha ? 'Viewer fixture note' : betaNote, created_by: accountId }] })
+    }
+    if (url.pathname === '/rest/v1/rpc/correct_care_note') {
+      const input = route.request().postDataJSON()
+      expect(input.p_patient).toBe(beta)
+      expect(input.p_entity).toBe('medical_records')
+      expect(input.p_expected).toBe(betaNote)
+      betaNote = input.p_note
+      return route.fulfill({ headers, status: 204 })
     }
     return route.fulfill({ headers, json: [] })
   })
@@ -52,11 +61,23 @@ test('signs in, scopes patient data, hides viewer edits and clears records on si
   await page.getByRole('button', { name: 'Records', exact: true }).click()
   await expect(page.getByText('Fixture record A')).toBeVisible()
   await expect(page.getByText('Add record')).toHaveCount(0)
+  await page.getByText('Fixture record A').click()
+  await expect(page.getByText('Viewer fixture note')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Edit note' })).toHaveCount(0)
   expect(seen.some(url => url.pathname === '/rest/v1/expenses')).toBe(false)
   await page.getByRole('combobox', { name: 'Patient', exact: true }).selectOption(beta)
   await expect(page.getByText('Fixture record B')).toBeVisible()
   await expect(page.getByText('Fixture record A')).toHaveCount(0)
   await expect(page.getByText('Add record')).toBeVisible()
+  await page.getByText('Fixture record B').click()
+  await page.getByRole('button', { name: 'Edit note' }).click()
+  await page.getByRole('textbox', { name: 'Note', exact: true }).fill('Corrected fictional note')
+  await page.getByRole('button', { name: 'Save note changes' }).click()
+  await expect(page.getByText('Corrected fictional note')).toBeVisible()
+  page.once('dialog', dialog => dialog.accept())
+  await page.getByRole('button', { name: 'Remove note' }).click()
+  await expect(page.getByText('Corrected fictional note')).toHaveCount(0)
+  await expect(page.getByText('Fixture record B')).toBeVisible()
   await page.getByRole('button', { name: 'More', exact: true }).click()
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page.getByRole('heading', { name: 'Caregiver sign-in' })).toBeVisible()

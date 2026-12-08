@@ -13,6 +13,7 @@ export default defineConfig({
       VITE_SUPABASE_URL: 'http://127.0.0.1:55531',
       VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_browser_fixture',
       VITE_ENABLE_FINANCE_LEDGER: 'false',
+      VITE_ENABLE_NOTE_CORRECTIONS: 'true',
     },
   },
 })
