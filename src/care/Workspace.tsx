@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { CircleUserRound } from 'lucide-react'
 import type { CareStore, Patient } from './care'
 import { CreatePatient, PatientProfile } from './PatientProfile'
@@ -10,6 +10,8 @@ import { Appointments, Updates } from './Updates'
 import { Ledger } from '../finance/Ledger'
 import { CalendarDraft } from '../sharing/CalendarDraft'
 import { loadCare, type CareData } from './workspace'
+
+const PatientTransferPanel = lazy(() => import('../transfer/PatientTransferPanel'))
 
 export type Page = 'Home' | 'Records' | 'Care' | 'Expenses' | 'More'
 const tabs = ['Medicines', 'Feeding', 'Vitals and handover', 'Appointments'] as const
@@ -93,7 +95,13 @@ export function Workspace({ store, userId, page, go }: { store: CareStore; userI
         <span className="status">{current.membership.role}</span>
       </section>
       {page === 'More'
-        ? <PatientProfile key={current.id} store={store} patient={current} refresh={refresh} />
+        ? <>
+          <PatientProfile key={current.id} store={store} patient={current} refresh={refresh} />
+          {current.membership.role === 'owner' && import.meta.env.VITE_ENABLE_PATIENT_TRANSFER === 'true' &&
+            <Suspense fallback={<p role="status">Loading patient transfer…</p>}>
+              <PatientTransferPanel key={current.id} store={store} patient={current} refresh={refresh} />
+            </Suspense>}
+        </>
         : <PatientPages key={`${current.id}-${current.membership.role}-${current.membership.finance_access}`}
           store={store} patient={current} page={page} tab={tab} setTab={setTab} openCare={next => { setTab(next); go('Care') }} />}
     </> : <section className="card"><h2>No patients yet</h2><p>Create a patient profile or ask the patient owner to add your caregiver account.</p></section>}

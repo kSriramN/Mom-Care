@@ -1,3 +1,4 @@
+import { version } from '../../package.json'
 import { useEffect, useState } from 'react'
 import { FileText, HeartPulse, House, Moon, Settings, Sun, Wallet } from 'lucide-react'
 import type { Account, Auth } from '../access/auth'
@@ -94,6 +95,7 @@ export function App({ auth, care, configurationError }: { auth?: Auth; care?: Ca
             {page === 'Expenses' ? <SplitCalculator /> : <CalendarDraft />}
           </>}
         </>}
+        {page === 'More' && <footer><small>SevaSetu v{version}</small></footer>}
       </main>
     </div>
   </>

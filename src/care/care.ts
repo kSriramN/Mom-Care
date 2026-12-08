@@ -1,3 +1,5 @@
+import type { PatientTransfer } from '../transfer/transfer'
+
 export type Role = 'owner' | 'caregiver' | 'viewer'
 export type Member = { user_id: string; role: Role; finance_access: boolean }
 export type PatientDetails = { name: string; date_of_birth: string | null; conditions: string | null; allergies: string | null; emergency_contact: string | null }
@@ -30,6 +32,7 @@ export type ExpenseInput = {
 export type NoteEntity = 'observations' | 'medical_records' | 'appointments'
 
 export interface CareStore {
+  importPatient(patient: string, data: PatientTransfer): Promise<boolean>
   correctNote(patient: string, entity: NoteEntity, id: string, expected: string | null, note: string | null): Promise<void>
   eventBalances(patient: string, event: string): Promise<{ participant_id: string; balance: number }[]>
   createEvent(patient: string, title: string, start: string, end: string | null): Promise<void>
