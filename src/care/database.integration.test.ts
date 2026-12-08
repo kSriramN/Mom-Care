@@ -1,0 +1,157 @@
+import { readFile } from 'node:fs/promises'
+import { PGlite } from '@electric-sql/pglite'
+import { afterAll, beforeAll, expect, it } from 'vitest'
+
+const owner = '00000000-0000-4000-8000-000000000001'
+const caregiver = '00000000-0000-4000-8000-000000000002'
+const outsider = '00000000-0000-4000-8000-000000000003'
+const viewer = '00000000-0000-4000-8000-000000000004'
+const db = new PGlite()
+let patient: string
+
+async function actAs(user: string) {
+  await db.exec('set role authenticated')
+  await db.query("select set_config('test.user_id',$1,false)", [user])
+}
+
+beforeAll(async () => {
+  await db.exec(`
+    create role anon;
+    create role authenticated;
+    create schema auth;
+    create schema storage;
+    grant usage on schema auth,storage to authenticated,anon;
+    create table auth.users(id uuid primary key);
+    insert into auth.users values ('${owner}'), ('${caregiver}'), ('${outsider}'), ('${viewer}');
+    create function auth.uid() returns uuid language sql stable as
+      $$ select nullif(current_setting('test.user_id',true),'')::uuid $$;
+    create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+    create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text,name text);
+    alter table storage.objects enable row level security;
+    grant select,insert on storage.objects to authenticated;
+    create publication supabase_realtime;
+  `)
+  for (const migration of ['001_foundation', '002_finance_ledger', '003_care_safeguards']) {
+    await db.exec(await readFile(new URL(`../../supabase/migrations/${migration}.sql`, import.meta.url), 'utf8'))
+  }
+  await actAs(owner)
+  const result = await db.query<{ patient: string }>("select public.create_patient('Fictional patient') as patient")
+  patient = result.rows[0].patient
+  await db.query("select public.set_caregiver($1,$2,'caregiver',false), public.set_caregiver($1,$3,'viewer',true)", [patient, caregiver, viewer])
+}, 30000)
+
+afterAll(() => db.close())
+
+it('enforces the patient, viewer, finance, and storage boundaries and revokes access', async () => {
+  await actAs(outsider)
+  expect((await db.query('select id from public.patients')).rows).toEqual([])
+  await expect(db.query("insert into public.observations(patient_id,notes) values($1,'Synthetic note')", [patient])).rejects.toThrow(/row-level security/)
+  await expect(db.query("insert into storage.objects(bucket_id,name) values('sevasetu-medical',$1)", [patient + '/fixture'])).rejects.toThrow(/row-level security/)
+
+  await actAs(caregiver)
+  expect((await db.query('select id from public.patients')).rows).toEqual([{ id: patient }])
+  await db.query("insert into public.observations(patient_id,notes) values($1,'Synthetic note')", [patient])
+  await db.query("insert into storage.objects(bucket_id,name) values('sevasetu-medical',$1)", [patient + '/fixture'])
+  await expect(db.query("select public.create_expense_event($1,'Synthetic event',current_date,null)", [patient])).rejects.toThrow(/Access denied/)
+
+  await actAs(viewer)
+  expect((await db.query('select notes from public.observations')).rows).toEqual([{ notes: 'Synthetic note' }])
+  expect((await db.query('select name from storage.objects')).rows).toEqual([{ name: patient + '/fixture' }])
+  await expect(db.query("select public.create_expense_event($1,'Synthetic event',current_date,null)", [patient])).rejects.toThrow(/Access denied/)
+  await expect(db.query("insert into public.observations(patient_id,notes) values($1,'Denied')", [patient])).rejects.toThrow(/row-level security/)
+
+  await actAs(owner)
+  await db.query('select public.revoke_caregiver($1,$2)', [patient, viewer])
+  await actAs(viewer)
+  expect((await db.query('select id from public.patients')).rows).toEqual([])
+  expect((await db.query('select name from storage.objects')).rows).toEqual([])
+})
+
+it('creates each dose once and accepts one claim and a single claimant outcome', async () => {
+  await actAs(owner)
+  const scheduledAt = '2027-01-01T08:00:00+05:30'
+  const plan = await db.query<{ id: string }>(`
+    insert into public.medication_schedules(patient_id,name,dose,route,schedule_type,times_local,starts_on,verified_at,verified_by)
+    values($1,'Fictional medicine','Fixture quantity','Fixture route','fixed',array['08:00'::time],'2027-01-01',now(),auth.uid())
+    returning id
+  `, [patient])
+  const schedule = plan.rows[0].id
+  const args = [schedule, scheduledAt]
+  const created = await db.query<{ id: string }>('select public.create_dose($1,$2) as id', args)
+  expect((await db.query('select public.create_dose($1,$2) as id', args)).rows).toEqual(created.rows)
+  const dose = created.rows[0].id
+
+  await actAs(caregiver)
+  const competing = await Promise.allSettled([
+    db.query('select public.claim_dose($1)', [dose]),
+    db.query('select public.claim_dose($1)', [dose]),
+  ])
+  expect(competing.map(result => result.status).sort()).toEqual(['fulfilled', 'rejected'])
+  expect((await db.query('select status from public.dose_occurrences where id=$1', [dose])).rows).toEqual([{ status: 'claimed' }])
+  await actAs(owner)
+  await expect(db.query("select public.finish_dose($1,'given')", [dose])).rejects.toThrow(/Claim missing/)
+  await actAs(caregiver)
+  await db.query("select public.finish_dose($1,'given')", [dose])
+  await expect(db.query("select public.finish_dose($1,'given')", [dose])).rejects.toThrow(/Claim missing/)
+  expect((await db.query('select status from public.dose_logs where occurrence_id=$1 order by created_at', [dose])).rows)
+    .toEqual([{ status: 'claimed' }, { status: 'given' }])
+})
+
+it('records balanced expenses atomically and validates partial settlements and reversals', async () => {
+  await actAs(owner)
+  const event = (await db.query<{ id: string }>("select public.create_expense_event($1,'Synthetic hospitalisation',current_date,null) as id", [patient])).rows[0].id
+  await db.query("select public.add_expense_participant($1,$2,'Participant A'), public.add_expense_participant($1,$2,'Participant B')", [patient, event])
+  const participants = await db.query<{ id: string }>('select id from public.expense_participants where event_id=$1 order by name', [event])
+  const [payer, debtor] = participants.rows.map(person => person.id)
+  const expense = '00000000-0000-4000-8000-000000000100'
+  const insert = "select public.record_expense($1,$2,$3,'Fixture bill','Fixture',101,current_date,false,null,$4,$5,$6)"
+  await expect(db.query(insert, [expense, patient, event, outsider, [payer, debtor], [51, 50]])).rejects.toThrow(/foreign key/)
+  expect((await db.query('select id from public.expenses where id=$1', [expense])).rows).toEqual([])
+  await expect(db.query(insert, [expense, patient, event, payer, [payer, debtor], [51, 49]])).rejects.toThrow(/allocation/)
+  const allocation = [expense, patient, event, payer, [payer, debtor], [51, 50]]
+  await db.query(insert, allocation)
+  await db.query(insert, allocation)
+  expect((await db.query('select amount_paise from public.expense_splits where expense_id=$1 order by amount_paise', [expense])).rows)
+    .toEqual([{ amount_paise: 50 }, { amount_paise: 51 }])
+
+  const settlement = '00000000-0000-4000-8000-000000000101'
+  const pay = 'select public.record_settlement($1,$2,$3,$4,$5,$6)'
+  const args = [settlement, patient, event, debtor, payer]
+  await expect(db.query(pay, [...args, 51])).rejects.toThrow(/exceeds/)
+  await db.query(pay, [...args, 20])
+  await db.query(pay, [...args, 20])
+  const balances = () => db.query('select balance from public.expense_balances($1,$2) order by balance', [patient, event])
+  expect((await balances()).rows).toEqual([{ balance: '-30' }, { balance: '30' }])
+  await expect(db.query('select public.close_expense_event($1,$2)', [patient, event])).rejects.toThrow(/Outstanding/)
+  await db.query('select public.reverse_settlement($1,$2,$3)', [patient, event, settlement])
+  await db.query('select public.reverse_settlement($1,$2,$3)', [patient, event, settlement])
+  expect((await balances()).rows).toEqual([{ balance: '-50' }, { balance: '50' }])
+  await db.query(pay, ['00000000-0000-4000-8000-000000000102', patient, event, debtor, payer, 50])
+  await db.query('select public.close_expense_event($1,$2)', [patient, event])
+  await expect(db.query("select public.add_expense_participant($1,$2,'Participant C')", [patient, event])).rejects.toThrow(/closed/)
+})
+
+it('rejects overlapping verified plans and audits a confirmed uncertain-dose resolution and archive', async () => {
+  await actAs(owner)
+  const insert = `
+    insert into public.medication_schedules(patient_id,name,dose,route,schedule_type,times_local,starts_on,verified_at,verified_by)
+    values($1,$2,'Fixture quantity','Fixture route','fixed',array['08:00'::time],'2027-02-01',now(),auth.uid())
+    returning id
+  `
+  const plan = (await db.query<{ id: string }>(insert, [patient, 'Fictional medicine Z'])).rows[0].id
+  await expect(db.query(insert, [patient, ' fictional MEDICINE z '])).rejects.toThrow(/Overlapping/)
+  const dose = (await db.query<{ id: string }>("select public.create_dose($1,'2027-02-01T08:00:00+05:30') as id", [plan])).rows[0].id
+  const archive = "select public.archive_care_item($1,'medication_schedule',$2,'Fixture archive')"
+  await actAs(caregiver)
+  await db.query('select public.claim_dose($1)', [dose])
+  await expect(db.query(archive, [patient, plan])).rejects.toThrow(/Access denied/)
+  await db.query("select public.finish_dose($1,'uncertain')", [dose])
+  await expect(db.query("select public.reconcile_dose($1,'not_given','Fixture confirmation')", [dose])).rejects.toThrow(/access denied/)
+  await actAs(owner)
+  await expect(db.query(archive, [patient, plan])).rejects.toThrow(/Reconcile/)
+  await db.query("select public.reconcile_dose($1,'not_given','Fixture confirmation')", [dose])
+  await db.query(archive, [patient, plan])
+  expect((await db.query('select entity_id,reason from public.care_archive_log where patient_id=$1', [patient])).rows)
+    .toEqual([{ entity_id: plan, reason: 'Fixture archive' }])
+  expect((await db.query('select status from public.dose_occurrences where id=$1', [dose])).rows).toEqual([{ status: 'not_given' }])
+})

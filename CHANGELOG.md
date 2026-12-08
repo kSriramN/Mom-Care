@@ -1,0 +1,9 @@
+# Changelog
+
+## 0.1.0
+
+- Added the responsive SevaSetu PWA with light and dark themes, caregiver sign-in, patient switching, and daily care dashboard.
+- Integrated patient profiles, roles, records, private attachment downloads, medication scheduling and claim/outcome tracking, diet and feeding, vitals, handover, and appointments with the supplied Supabase baseline.
+- Added integer-paise equal, percentage and custom splits, anonymous WhatsApp drafts, and Google Calendar drafts.
+- Added opt-in incremental migrations for transactional financial records, settlements and reversals, audited archiving, medication plan overlap protection, and uncertain dose reconciliation.
+- Added Netlify configuration and automated domain, database, and browser validation.
