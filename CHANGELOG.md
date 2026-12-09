@@ -1,9 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.2.5
 
 - Added email-bound caregiver invitations and in-app registration with a user-chosen password.
 - Added itemized expense summaries with optional descriptions for WhatsApp sharing.
+
+## 0.2.4
+
+- Added a Dose given checkbox for claimed doses on Home and in Medicines, and a confirmation action for imported medication drafts.
+
+- Simplified plan status labels and import wording. Existing imported instruction prefixes are shortened in the care views.
 
 ## 0.2.3
 

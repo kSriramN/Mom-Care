@@ -24,7 +24,7 @@ export function SavedTextEditor({ store, patient, entity, id, author, fields, re
     {!original ? <button type="button" className="secondary" onClick={open}>
       {replacement ? 'Create corrected draft' : 'Edit saved text'}
     </button> : <>
-      {replacement && <p>This creates an unverified draft. The verified plan stays in effect until the treating team confirms a replacement and you archive the old plan.</p>}
+      {replacement && <p>The current plan stays in place while the treating team reviews this draft.</p>}
       <EditForm label={replacement ? 'Save corrected draft' : 'Save text changes'} save={async data => {
         const expected = Object.fromEntries(original.map(item => [item.key, item.value]))
         const next = Object.fromEntries(original.map(item => {

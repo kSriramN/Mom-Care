@@ -86,3 +86,9 @@ The patient owner opens **More → Caregiver access → Invite by email**, selec
 Apply migration 002 if needed, set `VITE_ENABLE_FINANCE_LEDGER=true` in Netlify production build variables, and deploy. An owner or caregiver with finance access can use **Expenses → Medical expenses → Add expense** to record what the expense was for, its category, amount, date, and payer. Use an expense event to record a shared charge and split it among the event's participants.
 
 Open **Share itemized expense summary** to preview categories, dates, amounts, the total, and event balances when available. Select **Include expense descriptions** if you want the descriptions in your WhatsApp draft. Payer names and notes stay out of the summary.
+
+## Tick off a medication dose
+
+If the plan is a draft, the owner who created or imported it can open it under **Care → Medicines → Medication plans**, check the prescription and dates, and select **Confirm medication plan**. This action requires [migration 007](supabase/migrations/007_confirm_medication_draft.sql). It does not create any doses.
+
+On Home, an owner can prepare an individual scheduled dose. Claim the prepared dose before administering it. Once it has been given, tick **Dose given** on Home or under **Care → Medicines**. The checkbox stays checked once the dose is recorded. Other outcomes are available under **Care → Medicines**. No new Netlify variable is needed.

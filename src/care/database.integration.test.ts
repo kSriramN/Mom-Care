@@ -32,7 +32,7 @@ beforeAll(async () => {
     grant select,insert on storage.objects to authenticated;
     create publication supabase_realtime;
   `)
-  for (const migration of ['001_foundation', '002_finance_ledger', '003_care_safeguards', '004_care_note_corrections', '005_patient_transfer', '006_saved_text_corrections', '008_caregiver_invitations']) {
+  for (const migration of ['001_foundation', '002_finance_ledger', '003_care_safeguards', '004_care_note_corrections', '005_patient_transfer', '006_saved_text_corrections', '007_confirm_medication_draft', '008_caregiver_invitations']) {
     await db.exec(await readFile(new URL(`../../supabase/migrations/${migration}.sql`, import.meta.url), 'utf8'))
   }
   await actAs(owner)
@@ -269,4 +269,29 @@ it('limits invitation acceptance to the confirmed email and prevents reuse after
   await actAs(outsider)
   await expect(db.query(accept, [second])).rejects.toThrow(/unavailable/)
   await expect(db.query(accept, [third])).rejects.toThrow(/expired/)
+})
+
+it('confirms an owner draft only when the reviewed text matches and the dates do not overlap', async () => {
+  await actAs(owner)
+  const plan = {
+    name: 'Fixture confirmation medicine', dose: 'Fixture', route: 'Fixture', schedule_type: 'fixed',
+    times_local: ['08:00:00'], timezone: 'Asia/Kolkata', instructions: null,
+  }
+  const draft = async () => (await db.query<{ id: string }>(`
+    insert into public.medication_schedules(patient_id,name,dose,route,schedule_type,times_local,starts_on)
+    values($1,$2,'Fixture','Fixture','fixed',array['08:00'::time],'2027-01-01') returning id
+  `, [patient, plan.name])).rows[0].id
+  const id = await draft()
+  const confirm = 'select public.confirm_medication_draft($1,$2,$3,$4,$5::jsonb)'
+  const args = [patient, id, '2027-02-01', '2027-02-07', JSON.stringify(plan)]
+  await actAs(caregiver)
+  await expect(db.query(confirm, args)).rejects.toThrow(/Access denied/)
+  await actAs(owner)
+  await expect(db.query(confirm, [...args.slice(0, 4), JSON.stringify({ ...plan, dose: 'Stale' })])).rejects.toThrow(/Draft changed/)
+  await db.query(confirm, args)
+  const dose = (await db.query<{ id: string }>("select public.create_dose($1,'2027-02-01T08:00:00+05:30') as id", [id])).rows[0].id
+  await db.query('select public.claim_dose($1)', [dose])
+  await db.query("select public.finish_dose($1,'given')", [dose])
+  expect((await db.query('select status from public.dose_occurrences where id=$1', [dose])).rows).toEqual([{ status: 'given' }])
+  await expect(db.query(confirm, [patient, await draft(), ...args.slice(2)])).rejects.toThrow(/Overlapping/)
 })
