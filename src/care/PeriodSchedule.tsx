@@ -1,15 +1,16 @@
+import { DoseActions, PrepareDose, doseLabels } from './DoseActions'
+import type { CareStore, Patient } from './care'
 import { groupVitalReadings } from './bloodPressure'
 import { useEffect, useState } from 'react'
 import { dayPeriods, periodForInstant, periodForLocalTime, type DayPeriod } from './dayPeriods'
 import { kolkataDate, kolkataTime, localInstant } from './forms'
 import type { CareData } from './workspace'
 
-const doseLabels = {
-  pending: 'Pending', claimed: 'Claimed', given: 'Given', not_given: 'Not given', uncertain: 'Uncertain',
-}
-
-export function PeriodSchedule({ data, openCare }: {
+export function PeriodSchedule({ data, patient, store, refresh, openCare }: {
   data: CareData
+  patient: Patient
+  store: CareStore
+  refresh: () => void
   openCare: (tab: 'Medicines' | 'Feeding' | 'Vitals and handover' | 'Appointments') => void
 }) {
   const [now, setNow] = useState(() => new Date())
@@ -43,9 +44,9 @@ export function PeriodSchedule({ data, openCare }: {
     })).filter(({ instant }) => !prepared.has(`${schedule.id}:${Date.parse(instant)}`))
   })
   const medicines = [
-    ...doses.map(dose => ({ id: dose.id, instant: dose.scheduled_at, schedule: schedules.get(dose.schedule_id), status: doseLabels[dose.status] })),
+    ...doses.map(dose => ({ id: dose.id, dose, instant: dose.scheduled_at, schedule: schedules.get(dose.schedule_id), status: doseLabels[dose.status] })),
     ...unprepared.map(({ schedule, instant }) => ({
-      id: `${schedule.id}:${instant}`, instant, schedule, status: schedule.verified_at ? 'Not prepared' : 'Unverified',
+      id: `${schedule.id}:${instant}`, dose: undefined, instant, schedule, status: schedule.verified_at ? 'Not prepared' : 'Draft',
     })),
   ].sort((a, b) => Date.parse(a.instant) - Date.parse(b.instant))
 
@@ -61,9 +62,13 @@ export function PeriodSchedule({ data, openCare }: {
     <p>{period === 'Morning' ? 'Before 12:00' : period === 'Lunch' ? '12:00–16:59' : '17:00 onward'} · India Standard Time</p>
     <div className="period-section">
       <h3>Medicines</h3>
-      {medicines.length ? <ul className="rows">{medicines.map(({ id, instant, schedule, status }) => <li key={id}>
+      {medicines.length ? <ul className="rows">{medicines.map(({ id, dose, instant, schedule, status }) => <li key={id}>
         <div><strong>{kolkataTime(instant)} · {schedule?.name ?? 'Medication dose'}</strong>
-          {schedule && <p>{schedule.dose} · {schedule.route}</p>}</div>
+          {schedule && <p>{schedule.dose} · {schedule.route}</p>}
+          {dose && <DoseActions dose={dose} schedule={schedule} patient={patient} store={store} refresh={refresh} />}
+          {!dose && schedule?.verified_at && patient.membership.role === 'owner' &&
+            <PrepareDose schedule={schedule} instant={instant} store={store} refresh={refresh} />}
+        </div>
         <span className="status">{status}</span>
       </li>)}</ul> : <p>No fixed-time medicines in this period.</p>}
       <button type="button" className="secondary" onClick={() => openCare('Medicines')}>Open medication tracking</button>
@@ -73,7 +78,7 @@ export function PeriodSchedule({ data, openCare }: {
       {plans.length ? <ul className="rows">{plans.map(plan => <li key={plan.id}>
         <div><strong>{kolkataTime(localInstant(`${date}T${plan.scheduled_time}`))} · {plan.description}</strong>
           {plan.quantity_ml !== null && <p>{plan.quantity_ml} mL</p>}</div>
-        <span className="status">{feedingLogs.has(plan.id) ? 'Logged' : plan.verified_at ? 'Scheduled' : 'Unverified'}</span>
+        <span className="status">{feedingLogs.has(plan.id) ? 'Logged' : plan.verified_at ? 'Scheduled' : 'Draft'}</span>
       </li>)}</ul> : <p>No feeding plans in this period.</p>}
       <button type="button" className="secondary" onClick={() => openCare('Feeding')}>View feeding details</button>
     </div>

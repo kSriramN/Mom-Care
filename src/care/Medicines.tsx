@@ -1,27 +1,22 @@
+import { DoseActions, doseLabels } from './DoseActions'
+import { displayInstructions } from './displayInstructions'
 import { SavedTextEditor } from './SavedTextEditor'
 import { ArchiveForm, careSafeguardsEnabled } from './ArchiveForm'
 import { useState } from 'react'
 import { Pill } from 'lucide-react'
 import type { CareStore, Outcome, Patient, Tables } from './care'
-import { EditForm, field, kolkataDate, kolkataTime, optional, useOperation } from './forms'
+import { EditForm, field, kolkataDate, kolkataTime, optional } from './forms'
 import type { CareData } from './workspace'
 
-const statusLabel = { pending: 'Pending', claimed: 'Claimed', given: 'Given', not_given: 'Not given', uncertain: 'Uncertain' }
-
 function Dose({ dose, schedule, patient, store, refresh }: { dose: Tables['dose_occurrences']; schedule?: Tables['medication_schedules']; patient: Patient; store: CareStore; refresh: () => void }) {
-  const claim = useOperation('This dose could not be claimed. It may already be claimed or unavailable. Refresh before proceeding.')
   const writer = patient.membership.role !== 'viewer'
   return <li className="dose">
     <div className="section-icon"><Pill size={20} aria-hidden="true" /></div>
     <div className="dose-details">
       <strong>{schedule?.name ?? 'Medicine'}</strong>
       <p>{kolkataTime(dose.scheduled_at)}{schedule && ` · ${schedule.dose} · ${schedule.route}`}</p>
-      {schedule?.instructions && <details><summary>Prescriber instructions</summary><p>{schedule.instructions}</p></details>}
-      {dose.status === 'pending' && writer && schedule?.verified_at && !schedule.archived_at &&
-        <button className="secondary" disabled={claim.busy} onClick={() => void claim.run(async () => {
-          try { await store.claimDose(dose.id) } finally { refresh() }
-        })}>Claim dose</button>}
-      {claim.error && <p className="error" role="alert">{claim.error}</p>}
+      {schedule?.instructions && <details><summary>Prescriber instructions</summary><p>{displayInstructions(schedule.instructions)}</p></details>}
+      <DoseActions dose={dose} schedule={schedule} patient={patient} store={store} refresh={refresh} />
       {dose.status === 'claimed' && writer && dose.claimed_by === patient.membership.user_id &&
         <EditForm label="Record outcome" save={async values => {
           await store.finishDose(dose.id, field(values, 'outcome') as Outcome, optional(values, 'notes'))
@@ -52,7 +47,7 @@ function Dose({ dose, schedule, patient, store, refresh }: { dose: Tables['dose_
           </EditForm>
         </details>}
     </div>
-    <span className={`status ${dose.status}`}>{statusLabel[dose.status]}</span>
+    <span className={`status ${dose.status}`}>{doseLabels[dose.status]}</span>
   </li>
 }
 
@@ -75,9 +70,9 @@ export function Medicines({ patient, store, data, refresh }: { patient: Patient;
       {data.schedules.length === 0 && <p>No medication plans have been added.</p>}
       {data.schedules.map(schedule => <details className="record" key={schedule.id}>
         <summary><strong>{schedule.name}</strong><span>{schedule.dose} · {schedule.route} · {schedule.schedule_type}</span></summary>
-        <p>{schedule.archived_at ? 'Archived' : schedule.verified_at ? 'Verified' : 'Unverified'} · Starts {schedule.starts_on}</p>
+        <p>{schedule.archived_at ? 'Archived' : schedule.verified_at ? 'Confirmed' : 'Draft'} · Starts {schedule.starts_on}</p>
         {schedule.times_local.length > 0 && <p>{schedule.times_local.map(time => time.slice(0, 5)).join(', ')} · {schedule.timezone}</p>}
-        {schedule.instructions && <details><summary>Prescriber instructions</summary><p>{schedule.instructions}</p></details>}
+        {schedule.instructions && <details><summary>Prescriber instructions</summary><p>{displayInstructions(schedule.instructions)}</p></details>}
         {owner && !schedule.archived_at && <SavedTextEditor store={store} patient={patient}
           entity="medication_schedules" id={schedule.id} refresh={refresh}
           fields={[
@@ -91,6 +86,18 @@ export function Medicines({ patient, store, data, refresh }: { patient: Patient;
             instructions: values.instructions, record_id: schedule.record_id, schedule_type: schedule.schedule_type, times_local: schedule.times_local,
             timezone: schedule.timezone, starts_on: schedule.starts_on, ends_on: schedule.ends_on,
           }) : undefined} />}
+        {owner && !schedule.archived_at && !schedule.verified_at && <details>
+          <summary>Confirm medication plan</summary>
+          <EditForm label="Confirm plan" save={async values => {
+            await store.confirmMedicationDraft(patient.id, schedule, field(values, 'start'), optional(values, 'end'))
+            refresh()
+          }}>
+            <p>Review the medicine, dose, route, times, and any stop date against the current prescription.</p>
+            <div className="form-row"><label>Confirmed start date<input type="date" name="start" required /></label>
+              <label>Confirmed end date<input type="date" name="end" /></label></div>
+            <label className="check"><input type="checkbox" required /> The treating clinician confirmed this plan and these dates</label>
+          </EditForm>
+        </details>}
         {owner && !schedule.archived_at && schedule.verified_at && schedule.schedule_type === 'fixed' && schedule.timezone === 'Asia/Kolkata' &&
           <EditForm label="Prepare doses for date" save={async () => {
             if (!date || date < schedule.starts_on || (schedule.ends_on && date > schedule.ends_on)) throw new Error('Select a date within the plan’s dates.')
@@ -114,7 +121,7 @@ export function Medicines({ patient, store, data, refresh }: { patient: Patient;
         if (verified && data.schedules.some(plan => plan.name.trim().toLowerCase() === field(values, 'name').toLowerCase() &&
           !plan.archived_at && plan.verified_at && (!plan.ends_on || plan.ends_on >= field(values, 'start')) &&
           (!optional(values, 'end') || plan.starts_on <= field(values, 'end')))) {
-          throw new Error('An overlapping verified plan is listed for this medicine. Reconcile the existing plan first.')
+          throw new Error('This medicine already has a confirmed plan for those dates. Review the existing plan first.')
         }
         await store.add('medication_schedules', patient.id, {
           name: field(values, 'name'), dose: field(values, 'dose'), route: field(values, 'route'),

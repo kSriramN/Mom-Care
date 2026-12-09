@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.4
+
+- Added a Dose given checkbox for claimed doses on Home and in Medicines, and a confirmation action for imported medication drafts.
+
+- Simplified plan status labels and import wording. Existing imported instruction prefixes are shortened in the care views.
+
 ## 0.2.3
 
 - Added paired blood pressure entry in systolic/diastolic format and support for formatted rupee and percentage inputs.

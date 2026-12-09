@@ -74,3 +74,9 @@ On the SevaSetu sign-in page, select **Forgot password?** and enter the caregive
 ## Record blood pressure
 
 In **Care → Vitals and handover → Log a vital**, choose **Blood pressure (mmHg)** and enter both numbers as displayed on the monitor, for example `110/50`. Both values are saved together with one timestamp. Previous single-value entries remain available. The existing database supports this without a migration.
+
+## Tick off a medication dose
+
+If the plan is a draft, the owner who created or imported it can open it under **Care → Medicines → Medication plans**, check the prescription and dates, and select **Confirm medication plan**. This action requires [migration 007](supabase/migrations/007_confirm_medication_draft.sql). It does not create any doses.
+
+On Home, an owner can prepare an individual scheduled dose. Claim the prepared dose before administering it. Once it has been given, tick **Dose given** on Home or under **Care → Medicines**. The checkbox stays checked once the dose is recorded. Other outcomes are available under **Care → Medicines**. No new Netlify variable is needed.

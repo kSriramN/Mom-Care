@@ -57,6 +57,7 @@ export interface CareStore {
   recordBloodPressure(patient: string, measuredAt: string, reading: { systolic: number; diastolic: number }): Promise<void>
   archiveItem(patient: string, entity: ArchiveEntity, id: string, reason: string): Promise<void>
   reconcileDose(id: string, status: Exclude<Outcome, 'uncertain'>, notes: string): Promise<void>
+  confirmMedicationDraft(patient: string, schedule: Tables['medication_schedules'], start: string, end: string | null): Promise<void>
   createDose(schedule: string, time: string): Promise<void>
   claimDose(dose: string): Promise<void>
   finishDose(dose: string, outcome: Outcome, notes: string | null): Promise<void>
