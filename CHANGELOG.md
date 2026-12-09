@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.6
+
+- Changed the light-mode page and app launch background to white.
+
 ## 0.2.5
 
 - Added an orange and gray theme in light and dark modes and clarified the signed-in user’s patient access label.
