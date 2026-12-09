@@ -40,7 +40,8 @@ begin
 end;
 $$;
 
-create function public.reject_overlapping_medication_plans() returns trigger
+-- Migration 007 can install this function and trigger before 003 is applied.
+create or replace function public.reject_overlapping_medication_plans() returns trigger
 language plpgsql security definer set search_path='' as $$
 begin
   if new.verified_at is null or new.archived_at is not null then return new; end if;
@@ -48,16 +49,17 @@ begin
   perform 1 from public.patients where id=new.patient_id for update;
   if exists (
     select 1 from public.medication_schedules s
-    where s.patient_id=new.patient_id and s.archived_at is null and s.verified_at is not null
+    where s.patient_id=new.patient_id and s.id<>new.id and s.archived_at is null and s.verified_at is not null
       and lower(trim(s.name))=lower(trim(new.name))
       and s.starts_on<=coalesce(new.ends_on,'infinity'::date)
       and new.starts_on<=coalesce(s.ends_on,'infinity'::date)
-  ) then raise exception 'Overlapping verified plan for this medicine'; end if;
+  ) then raise exception 'Overlapping confirmed plan for this medicine'; end if;
   return new;
 end;
 $$;
+drop trigger if exists verified_medicine_plan_overlap on public.medication_schedules;
 create trigger verified_medicine_plan_overlap
-  before insert on public.medication_schedules
+  before insert or update of verified_at on public.medication_schedules
   for each row execute function public.reject_overlapping_medication_plans();
 
 create or replace function public.claim_dose(p_id uuid) returns void
