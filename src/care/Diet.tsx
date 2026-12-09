@@ -1,3 +1,4 @@
+import { SavedTextEditor } from './SavedTextEditor'
 import { ArchiveForm } from './ArchiveForm'
 import { useState } from 'react'
 import type { CareStore, Patient } from './care'
@@ -19,6 +20,18 @@ export function Diet({ patient, store, data, refresh }: { patient: Patient; stor
           <p>Planned quantity {plan.quantity_ml ?? '—'} mL</p>
           {plan.instructions && <p>{plan.instructions}</p>}
           {log && <p>{kolkataTime(log.scheduled_at)} · Actual {log.actual_ml ?? '—'} mL · Flush {log.flush_ml ?? '—'} mL {log.notes && `· ${log.notes}`}</p>}
+          {patient.membership.role === 'owner' && <SavedTextEditor store={store} patient={patient}
+            entity="diet_plans" id={plan.id} refresh={refresh}
+            fields={[
+              { key: 'description', label: 'Feeding description', value: plan.description, required: true },
+              { key: 'instructions', label: 'Feeding instructions', value: plan.instructions, multiline: true },
+            ]}
+            replacement={plan.verified_at ? async values => store.add('diet_plans', patient.id, {
+              description: values.description ?? plan.description, instructions: values.instructions,
+              quantity_ml: plan.quantity_ml, scheduled_time: plan.scheduled_time,
+            }) : undefined} />}
+          {log && <SavedTextEditor store={store} patient={patient} entity="feed_logs" id={log.id} author={log.created_by}
+            refresh={refresh} fields={[{ key: 'notes', label: 'Feeding log note', value: log.notes, multiline: true }]} />}
           {!log && plan.verified_at && date && patient.membership.role !== 'viewer' && <EditForm label="Log feeding" save={async values => {
             await store.add('feed_logs', patient.id, {
               plan_id: plan.id, scheduled_at: localInstant(`${date}T${plan.scheduled_time}`),

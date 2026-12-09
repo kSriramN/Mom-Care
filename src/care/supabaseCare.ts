@@ -11,6 +11,12 @@ export function createCareStore(client: SupabaseClient): CareStore {
     return data as T
   }
   return {
+    async correctSavedText(p_patient, p_entity, p_id, p_expected, p_values) {
+      const { error } = await client.rpc('correct_saved_text', { p_patient, p_entity, p_id, p_expected, p_values })
+      if (error?.code === '40001') throw new Error('This text changed. Refresh before trying again.')
+      if (error?.code === 'PGRST202') throw new Error('Saved text editing needs Supabase migration 006.')
+      if (error) throw new Error('Could not save the changes. Check your access and whether the entry is locked.')
+    },
     importPatient: (p_patient, p_data) => rpc<boolean>('import_patient_transfer', { p_patient, p_data }),
     async correctNote(p_patient, p_entity, p_id, p_expected, p_note) {
       const { error } = await client.rpc('correct_care_note', { p_patient, p_entity, p_id, p_expected, p_note })

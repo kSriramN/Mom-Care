@@ -1,3 +1,4 @@
+import { SavedTextEditor } from './SavedTextEditor'
 import { ArchiveForm, careSafeguardsEnabled } from './ArchiveForm'
 import { useState } from 'react'
 import { Pill } from 'lucide-react'
@@ -15,7 +16,7 @@ function Dose({ dose, schedule, patient, store, refresh }: { dose: Tables['dose_
     <div className="dose-details">
       <strong>{schedule?.name ?? 'Medicine'}</strong>
       <p>{kolkataTime(dose.scheduled_at)}{schedule && ` · ${schedule.dose} · ${schedule.route}`}</p>
-      {schedule?.instructions && <p>{schedule.instructions}</p>}
+      {schedule?.instructions && <details><summary>Prescriber instructions</summary><p>{schedule.instructions}</p></details>}
       {dose.status === 'pending' && writer && schedule?.verified_at && !schedule.archived_at &&
         <button className="secondary" disabled={claim.busy} onClick={() => void claim.run(async () => {
           try { await store.claimDose(dose.id) } finally { refresh() }
@@ -32,6 +33,10 @@ function Dose({ dose, schedule, patient, store, refresh }: { dose: Tables['dose_
           </select></label>
           <label>Notes<textarea name="notes" /></label>
         </EditForm>}
+      {dose.notes && <p>{dose.notes}</p>}
+      {['given', 'not_given', 'uncertain'].includes(dose.status) &&
+        <SavedTextEditor store={store} patient={patient} entity="dose_occurrences" id={dose.id} author={dose.claimed_by}
+          refresh={refresh} fields={[{ key: 'notes', label: 'Administration note', value: dose.notes, multiline: true }]} />}
       {dose.status === 'uncertain' && <p>Ask the care team to reconcile this dose before taking further action.</p>}
       {dose.status === 'uncertain' && careSafeguardsEnabled && patient.membership.role === 'owner' &&
         <details><summary>Reconcile confirmed outcome</summary>
@@ -71,7 +76,21 @@ export function Medicines({ patient, store, data, refresh }: { patient: Patient;
       {data.schedules.map(schedule => <details className="record" key={schedule.id}>
         <summary><strong>{schedule.name}</strong><span>{schedule.dose} · {schedule.route} · {schedule.schedule_type}</span></summary>
         <p>{schedule.archived_at ? 'Archived' : schedule.verified_at ? 'Verified' : 'Unverified'} · Starts {schedule.starts_on}</p>
-        {schedule.instructions && <p>{schedule.instructions}</p>}
+        {schedule.times_local.length > 0 && <p>{schedule.times_local.map(time => time.slice(0, 5)).join(', ')} · {schedule.timezone}</p>}
+        {schedule.instructions && <details><summary>Prescriber instructions</summary><p>{schedule.instructions}</p></details>}
+        {owner && !schedule.archived_at && <SavedTextEditor store={store} patient={patient}
+          entity="medication_schedules" id={schedule.id} refresh={refresh}
+          fields={[
+            { key: 'name', label: 'Medicine name', value: schedule.name, required: true },
+            { key: 'dose', label: 'Prescribed dose and unit', value: schedule.dose, required: true },
+            { key: 'route', label: 'Prescribed route', value: schedule.route, required: true },
+            { key: 'instructions', label: 'Prescriber instructions', value: schedule.instructions, multiline: true },
+          ]}
+          replacement={schedule.verified_at ? async values => store.add('medication_schedules', patient.id, {
+            name: values.name ?? schedule.name, dose: values.dose ?? schedule.dose, route: values.route ?? schedule.route,
+            instructions: values.instructions, record_id: schedule.record_id, schedule_type: schedule.schedule_type, times_local: schedule.times_local,
+            timezone: schedule.timezone, starts_on: schedule.starts_on, ends_on: schedule.ends_on,
+          }) : undefined} />}
         {owner && !schedule.archived_at && schedule.verified_at && schedule.schedule_type === 'fixed' && schedule.timezone === 'Asia/Kolkata' &&
           <EditForm label="Prepare doses for date" save={async () => {
             if (!date || date < schedule.starts_on || (schedule.ends_on && date > schedule.ends_on)) throw new Error('Select a date within the plan’s dates.')

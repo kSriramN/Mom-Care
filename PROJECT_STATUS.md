@@ -18,6 +18,8 @@
 
 - JSON transfer for patient owners, with a review step, transactional import, and duplicate protection. Attachments and care logs remain in the app. Version appears under More.
 
+- Saved text corrections for records, attachment names, appointments, draft plans, care logs, vital labels, and ledger descriptions. Verified plans use a corrected draft while the active plan stays in place. Migration 006 is required.
+
 ## Pending
 
 - Email invitation and password recovery UX, display names for caregivers, and live access-revocation propagation across already open tabs. Database permissions apply to each request. The UI also rechecks when refocused.

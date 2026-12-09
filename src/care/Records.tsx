@@ -1,3 +1,4 @@
+import { SavedTextEditor } from './SavedTextEditor'
 import { NoteControls } from './NoteControls'
 import { ArchiveForm } from './ArchiveForm'
 import { useState } from 'react'
@@ -33,9 +34,17 @@ export function Records({ patient, store, data, refresh }: { patient: Patient; s
       {records.map(record => <details className="record" key={record.id}>
         <summary><strong>{record.title}</strong><span>{record.record_type} · {record.record_date}</span></summary>
         {record.notes && <p>{record.notes}</p>}
+        <SavedTextEditor store={store} patient={patient} entity="medical_records" id={record.id} author={record.created_by}
+          refresh={refresh} fields={[
+            { key: 'title', label: 'Record title', value: record.title, required: true },
+            { key: 'record_type', label: 'Record type', value: record.record_type, required: true },
+          ]} />
         <NoteControls store={store} patient={patient} entity="medical_records" item={record} refresh={refresh} />
         <ul className="rows">{data.documents.filter(file => file.record_id === record.id).map(file => <li key={file.id}>
-          <span>{file.filename}</span>
+          <div><span>{file.filename}</span>
+            <SavedTextEditor store={store} patient={patient} entity="documents" id={file.id} author={file.created_by}
+              refresh={refresh} fields={[{ key: 'filename', label: 'File name', value: file.filename, required: true }]} />
+          </div>
           <button className="secondary" disabled={download.busy} onClick={() => void download.run(async () => {
             const blob = await store.openDocument(file.object_path)
             const url = URL.createObjectURL(blob)

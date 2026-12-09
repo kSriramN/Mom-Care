@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { calendarDraft, expenseSummary, whatsappDraft } from './links'
+import { calendarDraft, whatsappAppLink, expenseSummary, whatsappDraft } from './links'
 
 it('converts Kolkata wall time to an appointment draft with a generic title', () => {
   const url = new URL(calendarDraft('Doctor appointment', '2027-01-01T00:15', '2027-01-01T01:15'))
@@ -14,4 +14,9 @@ it('generates a WhatsApp draft with anonymous share amounts', () => {
   const summary = expenseSummary(101, [51, 50])
   expect(summary).toBe('Expense split\nTotal: ₹1.01\nParticipant 1: ₹0.51\nParticipant 2: ₹0.50')
   expect(new URL(whatsappDraft(summary)).searchParams.get('text')).toBe(summary)
+})
+
+it('shares only the app home URL without the current path or parameters', () => {
+  const draft = new URL(whatsappAppLink('https://example.test/patient?context=fixture#secret'))
+  expect(draft.searchParams.get('text')).toBe('Open SevaSetu: https://example.test/')
 })

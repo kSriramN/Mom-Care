@@ -12,6 +12,10 @@ export function whatsappDraft(summary: string): string {
   return url.toString()
 }
 
+export function whatsappAppLink(currentUrl: string): string {
+  return whatsappDraft(`Open SevaSetu: ${new URL('/', currentUrl).href}`)
+}
+
 export type CalendarEvent = 'Medicine reminder' | 'Doctor appointment'
 
 export function calendarDraft(event: CalendarEvent, start: string, end: string): string {

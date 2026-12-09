@@ -1,3 +1,4 @@
+import { SavedTextEditor } from '../care/SavedTextEditor'
 import { useEffect, useRef, useState } from 'react'
 import type { CareStore, Patient, Tables } from '../care/care'
 import { EditForm, field, optional, kolkataDate, useOperation } from '../care/forms'
@@ -55,10 +56,21 @@ function ExpenseForm({ patient, store, event, participants, refresh }: {
   </EditForm>
 }
 
-function Entries({ expenses }: { expenses: Tables['expenses'][] }) {
+function Entries({ expenses, patient, store, writable, refresh }: {
+  expenses: Tables['expenses'][]; patient: Patient; store: CareStore; writable: boolean; refresh: () => void
+}) {
   return expenses.length ? <ul className="rows">{expenses.map(expense => <li key={expense.id}>
     <div><strong>{expense.title}</strong><p>{expense.category} · {expense.paid_on}{expense.recurring && ' · Recurring'}</p>
-      {expense.payer_name && <p>Paid by {expense.payer_name}</p>}</div>
+      {expense.payer_name && <p>Paid by {expense.payer_name}</p>}
+      {expense.notes && <p>{expense.notes}</p>}
+      {writable && <SavedTextEditor store={store} patient={patient} entity="expenses" id={expense.id} author={expense.created_by}
+        refresh={refresh} fields={[
+          { key: 'title', label: 'Description', value: expense.title, required: true },
+          { key: 'category', label: 'Category', value: expense.category, required: true },
+          { key: 'notes', label: 'Expense note', value: expense.notes, multiline: true },
+          ...(!expense.event_id ? [{ key: 'payer_name', label: 'Payer name', value: expense.payer_name ?? null }] : []),
+        ]} />}
+    </div>
     <strong>{Number.isSafeInteger(expense.amount_paise) ? formatPaise(expense.amount_paise) : 'Amount exceeds display range'}</strong>
   </li>)}</ul> : <p>No expenses have been recorded.</p>
 }
@@ -95,11 +107,16 @@ function EventLedger({ patient, store, data, event, refresh, writable }: {
   }) : []
   return <details className="record">
     <summary><strong>{event.title}</strong><span>{event.starts_on} · {event.status === 'open' ? 'Open' : 'Closed'}</span></summary>
-    <Entries expenses={entries} />
+    {writer && <SavedTextEditor store={store} patient={patient} entity="expense_events" id={event.id} author={event.created_by}
+      refresh={refresh} fields={[{ key: 'title', label: 'Event title', value: event.title, required: true }]} />}
+    <Entries expenses={entries} patient={patient} store={store} writable={writer} refresh={refresh} />
     <h3>Participants</h3>
     {people.length ? <ul className="rows">{people.map(person => {
       const balance = balances.find(item => item.participant_id === person.id)?.balance
-      return <li key={person.id}><span>{person.name}</span>{balance !== undefined && safe &&
+      return <li key={person.id}><div><span>{person.name}</span>
+        {writer && <SavedTextEditor store={store} patient={patient} entity="expense_participants" id={person.id} author={person.created_by}
+          refresh={refresh} fields={[{ key: 'name', label: 'Participant name', value: person.name, required: true }]} />}
+      </div>{balance !== undefined && safe &&
         <strong>{balance === 0 ? 'Settled' : `${balance < 0 ? 'Owes' : 'Gets back'} ${formatPaise(Math.abs(balance))}`}</strong>}</li>
     })}</ul> : <p>No participants have been added.</p>}
     {balanceError && <p className="error" role="alert">Balances could not be loaded.</p>}
@@ -161,7 +178,7 @@ export function Ledger({ patient, store, data, refresh }: { patient: Patient; st
   return <>
     <section className="card"><h2>Medical expenses</h2>
       {!financeWritesEnabled && <p>Ledger entries are read-only until the finance migration is deployed.</p>}
-      <Entries expenses={data.expenses.filter(expense => !expense.event_id)} />
+      <Entries expenses={data.expenses.filter(expense => !expense.event_id)} patient={patient} store={store} writable={writable} refresh={refresh} />
       {writable && <details><summary>Add expense</summary>
         <ExpenseForm patient={patient} store={store} participants={[]} refresh={refresh} />
       </details>}

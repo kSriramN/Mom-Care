@@ -23,6 +23,7 @@ Create password-enabled caregiver accounts in Supabase Auth. In the app, a signe
 - [003_care_safeguards.sql](supabase/migrations/003_care_safeguards.sql) adds audited archiving, overlap protection for newly verified medication plans, and owner reconciliation of uncertain outcomes. After staging validation and application, set `VITE_ENABLE_CARE_SAFEGUARDS=true` and rebuild.
 - [004_care_note_corrections.sql](supabase/migrations/004_care_note_corrections.sql) adds audited editing and removal of handover, health record, and appointment notes. It depends on the baseline. After staging validation and application, set `VITE_ENABLE_NOTE_CORRECTIONS=true` and rebuild.
 - [005_patient_transfer.sql](supabase/migrations/005_patient_transfer.sql) adds the owner-only import transaction. Once applied, set `VITE_ENABLE_PATIENT_TRANSFER=true` and rebuild to enable **More → Import and export patient data**.
+- [006_saved_text_corrections.sql](supabase/migrations/006_saved_text_corrections.sql) adds audited text edits and clearing for supported records. Apply it before deploying v0.2.1. It requires the baseline and has no new build flag.
 - All optional features default to off. The database still enforces all authorization when the UI features are enabled. Review the [project status](PROJECT_STATUS.md) before applying migrations to the existing project.
 - In Netlify, connect the repository and set the same `VITE_*` build variables under environment settings. Netlify reads the build command and publish directory from `netlify.toml`. Deployment is separate from applying SQL.
 
@@ -51,3 +52,15 @@ Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to use an installed Chromium. Vitest covers
 Sign in as the patient owner and choose the patient under **More**. The JSON export includes the profile, health record text, medication and feeding plans, vitals, handover notes, and appointments. Store this file securely. It excludes attachments, care administration logs, archived entries, billing, access roles, and audit history.
 
 Choose a SevaSetu JSON file and review its sections and destination patient before importing. Import fills blank profile fields, preserves the existing patient name and populated fields, and adds entries in one transaction. Identical retries are skipped. Medication and feeding plans remain unverified. You can attach original documents through **Records**. Keep reminders and appointment entries tied to confirmed times.
+
+## Amend saved text
+
+Open an entry and choose **Edit saved text**. Use **Clear** on an optional field and then **Save text changes** to remove its current text. Required fields need a replacement value. Owners can amend patient entries, and caregivers can amend their own where permitted. Financial changes require finance access and an open event when the entry belongs to one. Observation, appointment, and medical record **Edit note** / **Remove note** actions use migration 004 and its build flag.
+
+Verified medication and feeding plans can be corrected through a separate unverified draft. The active plan remains in place while the treating team reviews the proposed correction. Dose outcomes and ledger amounts are unaffected by text edits. Prior text from the correction RPC remains in the owner-only audit history.
+
+## Day dashboard and sharing
+
+Home opens to the current India Standard Time period by default. Morning covers midnight to 11:59, Lunch covers 12:00–16:59, and Dinner covers 17:00 onward. Select a period to see its medicine, feeding, appointment, and handover sections. Draft medicines and feeds are marked unverified. Conditional medicines and those without fixed times are available in their detailed care views.
+
+**More → Share app link on WhatsApp** opens a draft containing only the app home URL. Recipients still sign in and need their own patient access.

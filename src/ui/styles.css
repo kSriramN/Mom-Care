@@ -132,3 +132,7 @@ progress { width: 100%; height: 16px; accent-color: var(--accent); }
 .metric-grid button { display: grid; justify-items: center; gap: 5px; text-align: center; border: 0; border-radius: 14px; padding: 12px 4px; color: inherit; background: var(--tint); }
 .metric-grid svg { color: var(--accent); }
 .metric-grid span { color: var(--text-muted); font-size: .83rem; }
+.saved-text { margin-top: 8px; }
+.saved-field { display: grid; justify-items: start; gap: 6px; }
+.saved-field > label { width: 100%; }
+.period-section { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
