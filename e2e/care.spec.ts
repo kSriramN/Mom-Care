@@ -18,13 +18,22 @@ async function fakeSupabase(page: Page) {
     const url = new URL(route.request().url())
     seen.push(url)
     const headers = {
-      'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
     }
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
     if (url.pathname === '/auth/v1/token') {
       const password = route.request().postDataJSON().password
       if (password !== 'fictional-password') return route.fulfill({ status: 400, headers, json: { error_code: 'invalid_credentials', msg: 'Invalid' } })
       return route.fulfill({ headers, json: { access_token: jwt, refresh_token: 'fictional-refresh-token', expires_in: 3600, user } })
+    }
+    if (url.pathname === '/auth/v1/recover') {
+      expect(route.request().postDataJSON().email).toBe(user.email)
+      expect(new URL(url.searchParams.get('redirect_to')!).pathname).toBe('/reset-password')
+      return route.fulfill({ headers, json: {} })
+    }
+    if (url.pathname === '/auth/v1/user') {
+      if (route.request().method() === 'PUT') expect(route.request().postDataJSON().password).toBe('new-fictional-password')
+      return route.fulfill({ headers, json: user })
     }
     if (url.pathname === '/auth/v1/logout') return route.fulfill({ status: 204, headers })
     if (url.pathname === '/rest/v1/patients') return route.fulfill({ headers, json: [
@@ -147,4 +156,34 @@ test('fits a mobile viewport, persists theme and previews an anonymous split', a
   await page.getByText('Preview WhatsApp message').click()
   await expect(page.getByRole('link', { name: 'Open WhatsApp draft' })).toHaveAttribute('href', /https:\/\/wa\.me\//)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+})
+
+test('requests a reset and updates the password through a recovery-only session', async ({ page }) => {
+  const seen = await fakeSupabase(page)
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Forgot password?' }).click()
+  await page.getByLabel('Email').fill(user.email)
+  await page.getByRole('button', { name: 'Send reset link' }).click()
+  await expect(page.getByRole('status')).toContainText('If an account exists')
+
+  await page.goto('/reset-password#type=signup')
+  await expect(page.getByRole('alert')).toContainText('invalid or expired')
+
+  const fragment = new URLSearchParams({
+    access_token: jwt, refresh_token: 'fictional-refresh-token', token_type: 'bearer', type: 'recovery', expires_in: '3600',
+  })
+  await page.goto('/')
+  await page.goto('/reset-password#' + fragment)
+  await page.getByLabel('New password', { exact: true }).fill('new-fictional-password')
+  const confirmation = page.getByLabel('Confirm new password')
+  await confirmation.fill('different-password')
+  await page.getByRole('button', { name: 'Update password' }).click()
+  await expect(page.getByRole('alert')).toContainText('do not match')
+  await confirmation.fill('new-fictional-password')
+  await page.getByRole('button', { name: 'Update password' }).click()
+  await expect(page.getByRole('status')).toContainText('Password updated')
+  expect(seen.some(url => url.pathname.startsWith('/rest/'))).toBe(false)
+  expect(new URL(page.url()).hash).toBe('')
+  await page.getByRole('link', { name: 'Back to sign-in' }).click()
+  await expect(page.getByRole('heading', { name: 'Caregiver sign-in' })).toBeVisible()
 })

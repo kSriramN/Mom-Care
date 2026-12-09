@@ -1,21 +1,29 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './app/App'
-import { createSupabaseAuth } from './access/supabaseAuth'
+import { createSupabaseAuth, createSupabaseRecovery } from './access/supabaseAuth'
+import { isPasswordRecoveryPage } from './access/recoveryUrl'
+import { ResetPassword } from './access/ResetPassword'
+import type { PasswordRecovery } from './access/auth'
 import './ui/styles.css'
 
 const { VITE_SUPABASE_URL: url, VITE_SUPABASE_PUBLISHABLE_KEY: key } = import.meta.env
 let services: ReturnType<typeof createSupabaseAuth> | undefined
+const currentUrl = new URL(window.location.href)
+const resetting = isPasswordRecoveryPage(currentUrl)
+let recovery: PasswordRecovery | undefined
 let configurationError = ''
 try {
-  if (url && key) services = createSupabaseAuth(url, key)
+  if (url && key && resetting) recovery = createSupabaseRecovery(url, key, currentUrl)
+  else if (url && key) services = createSupabaseAuth(url, key)
   else configurationError = 'Supabase sign-in requires a project URL and publishable key.'
 } catch {
   configurationError = 'Check the Supabase project URL and publishable key.'
 }
 
 createRoot(document.getElementById('root')!).render(
-  <StrictMode><App auth={services?.auth} care={services?.care} configurationError={configurationError} /></StrictMode>,
+  <StrictMode>{resetting ? <ResetPassword recovery={recovery} />
+    : <App auth={services?.auth} care={services?.care} configurationError={configurationError} />}</StrictMode>,
 )
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

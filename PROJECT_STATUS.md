@@ -22,7 +22,7 @@
 
 ## Pending
 
-- Email invitation and password recovery UX, display names for caregivers, and live access-revocation propagation across already open tabs. Database permissions apply to each request. The UI also rechecks when refocused.
+- Email invitation UX, display names for caregivers, and live access-revocation propagation across already open tabs. Database permissions apply to each request. The UI also rechecks when refocused.
 - Automated occurrence generation and reminders, recurrence for Calendar drafts, explicit plan supersession/linked prescription versions, staff handoff for abandoned claims, and review of overlapping legacy schedules.
 - Multi-payer recording, receipt attachments, automatic recurrence of expenses, audited reopening, and export. The recurring flag currently classifies an expense without scheduling future rows.
 - Deployment and live Supabase Auth, Storage, and Realtime verification. The app currently refreshes after updates and on window focus.
