@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.5
+
+- Added an orange and gray theme in light and dark modes and clarified the signed-in user’s patient access label.
+
+- Added email-bound caregiver invitations and in-app registration with a user-chosen password.
+- Added itemized expense summaries with optional descriptions for WhatsApp sharing.
+
+## 0.2.4
+
+- Added a Dose given checkbox for claimed doses on Home and in Medicines, and a confirmation action for imported medication drafts.
+
+- Simplified plan status labels and import wording. Existing imported instruction prefixes are shortened in the care views.
+
 ## 0.2.3
 
 - Added paired blood pressure entry in systolic/diastolic format and support for formatted rupee and percentage inputs.

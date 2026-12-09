@@ -21,8 +21,9 @@ beforeAll(async () => {
     create schema auth;
     create schema storage;
     grant usage on schema auth,storage to authenticated,anon;
-    create table auth.users(id uuid primary key);
-    insert into auth.users values ('${owner}'), ('${caregiver}'), ('${outsider}'), ('${viewer}');
+    create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
+    insert into auth.users(id) values ('${owner}'), ('${caregiver}'), ('${outsider}'), ('${viewer}');
+    update auth.users set email='fixture-' || right(id::text,1) || '@example.test', email_confirmed_at=now();
     create function auth.uid() returns uuid language sql stable as
       $$ select nullif(current_setting('test.user_id',true),'')::uuid $$;
     create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
@@ -31,7 +32,7 @@ beforeAll(async () => {
     grant select,insert on storage.objects to authenticated;
     create publication supabase_realtime;
   `)
-  for (const migration of ['001_foundation', '002_finance_ledger', '003_care_safeguards', '004_care_note_corrections', '005_patient_transfer', '006_saved_text_corrections']) {
+  for (const migration of ['001_foundation', '002_finance_ledger', '003_care_safeguards', '004_care_note_corrections', '005_patient_transfer', '006_saved_text_corrections', '007_confirm_medication_draft', '008_caregiver_invitations']) {
     await db.exec(await readFile(new URL(`../../supabase/migrations/${migration}.sql`, import.meta.url), 'utf8'))
   }
   await actAs(owner)
@@ -243,4 +244,54 @@ it('audits text corrections, rejects stale edits, and protects required and veri
   `, [patient])).rows[0].id
   await expect(db.query(amend, args('diet_plans', plan, { instructions: 'Fixture instructions' }, { instructions: null })))
     .rejects.toThrow(/current state/)
+})
+
+it('limits invitation acceptance to the confirmed email and prevents reuse after revocation', async () => {
+  const create = "select public.create_caregiver_invitation($1,'Fixture-3@example.test','viewer',false) as token"
+  const accept = 'select public.accept_caregiver_invitation($1)'
+  await actAs(caregiver)
+  await expect(db.query(create, [patient])).rejects.toThrow(/Access denied/)
+  await actAs(owner)
+  await db.query('select public.revoke_caregiver($1,$2)', [patient, outsider])
+  const first = (await db.query<{ token: string }>(create, [patient])).rows[0].token
+  const second = (await db.query<{ token: string }>(create, [patient])).rows[0].token
+  await actAs(viewer)
+  await expect(db.query(accept, [second])).rejects.toThrow(/unavailable/)
+  await actAs(outsider)
+  await expect(db.query(accept, [first])).rejects.toThrow(/expired/)
+  await db.query(accept, [second])
+  await db.query(accept, [second])
+  expect((await db.query('select role,finance_access from public.patient_members where patient_id=$1 and user_id=$2', [patient, outsider])).rows)
+    .toEqual([{ role: 'viewer', finance_access: false }])
+  await actAs(owner)
+  const third = (await db.query<{ token: string }>(create, [patient])).rows[0].token
+  await db.query('select public.revoke_caregiver($1,$2)', [patient, outsider])
+  await actAs(outsider)
+  await expect(db.query(accept, [second])).rejects.toThrow(/unavailable/)
+  await expect(db.query(accept, [third])).rejects.toThrow(/expired/)
+})
+
+it('confirms an owner draft only when the reviewed text matches and the dates do not overlap', async () => {
+  await actAs(owner)
+  const plan = {
+    name: 'Fixture confirmation medicine', dose: 'Fixture', route: 'Fixture', schedule_type: 'fixed',
+    times_local: ['08:00:00'], timezone: 'Asia/Kolkata', instructions: null,
+  }
+  const draft = async () => (await db.query<{ id: string }>(`
+    insert into public.medication_schedules(patient_id,name,dose,route,schedule_type,times_local,starts_on)
+    values($1,$2,'Fixture','Fixture','fixed',array['08:00'::time],'2027-01-01') returning id
+  `, [patient, plan.name])).rows[0].id
+  const id = await draft()
+  const confirm = 'select public.confirm_medication_draft($1,$2,$3,$4,$5::jsonb)'
+  const args = [patient, id, '2027-02-01', '2027-02-07', JSON.stringify(plan)]
+  await actAs(caregiver)
+  await expect(db.query(confirm, args)).rejects.toThrow(/Access denied/)
+  await actAs(owner)
+  await expect(db.query(confirm, [...args.slice(0, 4), JSON.stringify({ ...plan, dose: 'Stale' })])).rejects.toThrow(/Draft changed/)
+  await db.query(confirm, args)
+  const dose = (await db.query<{ id: string }>("select public.create_dose($1,'2027-02-01T08:00:00+05:30') as id", [id])).rows[0].id
+  await db.query('select public.claim_dose($1)', [dose])
+  await db.query("select public.finish_dose($1,'given')", [dose])
+  expect((await db.query('select status from public.dose_occurrences where id=$1', [dose])).rows).toEqual([{ status: 'given' }])
+  await expect(db.query(confirm, [patient, await draft(), ...args.slice(2)])).rejects.toThrow(/Overlapping/)
 })

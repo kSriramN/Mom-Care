@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { CareStore, Patient, Tables } from '../care/care'
 import { EditForm, field, optional, kolkataDate, useOperation } from '../care/forms'
 import type { CareData } from '../care/workspace'
-import { whatsappDraft } from '../sharing/links'
+import { ShareExpenses } from './ShareExpenses'
 import { formatPaise, parsePercentage, parseRupees, splitExpense, type SplitMethod } from './split'
 
 export const financeWritesEnabled = import.meta.env.VITE_ENABLE_FINANCE_LEDGER === 'true'
@@ -41,7 +41,7 @@ function ExpenseForm({ patient, store, event, participants, refresh }: {
     request.completed()
     refresh()
   }}>
-    <div className="form-row"><label>Description<input name="title" required /></label><label>Category<input name="category" required /></label></div>
+    <div className="form-row"><label>What was it for?<input name="title" required /></label><label>Category<input name="category" required /></label></div>
     <div className="form-row"><label>Amount (₹)<input name="amount" inputMode="decimal" required /></label>
       <label>Paid on<input name="paid" type="date" defaultValue={kolkataDate()} required /></label></div>
     <label className="check"><input type="checkbox" name="recurring" /> Flag as recurring</label>
@@ -164,10 +164,7 @@ function EventLedger({ patient, store, data, event, refresh, writable }: {
         })
       }}>Close settled event</button>}
     {operation.error && <p className="error" role="alert">{operation.error}</p>}
-    {safe && balances.length > 0 && <details><summary>Preview WhatsApp balances</summary>
-      <pre>{anonymous.join('\n')}</pre>
-      <a className="primary" href={whatsappDraft(anonymous.join('\n'))} target="_blank" rel="noreferrer">Open WhatsApp draft</a>
-    </details>}
+    <ShareExpenses expenses={entries} balances={safe && balances.length ? anonymous : undefined} />
   </details>
 }
 
@@ -175,13 +172,16 @@ export function Ledger({ patient, store, data, refresh }: { patient: Patient; st
   const finance = patient.membership.role === 'owner' || patient.membership.finance_access
   if (!finance) return <section className="card"><h2>Patient expenses</h2><p>Your patient role does not include finance access.</p></section>
   const writable = financeWritesEnabled && patient.membership.role !== 'viewer'
+  const standalone = data.expenses.filter(expense => !expense.event_id)
   return <>
     <section className="card"><h2>Medical expenses</h2>
-      {!financeWritesEnabled && <p>Ledger entries are read-only until the finance migration is deployed.</p>}
-      <Entries expenses={data.expenses.filter(expense => !expense.event_id)} patient={patient} store={store} writable={writable} refresh={refresh} />
+      {!financeWritesEnabled && <p>Expense recording is off for this deployment. The administrator needs to apply migration 002 and enable the finance ledger.</p>}
+      {financeWritesEnabled && !writable && <p>Your role can view expenses. Ask a caregiver with finance access to record them.</p>}
       {writable && <details><summary>Add expense</summary>
         <ExpenseForm patient={patient} store={store} participants={[]} refresh={refresh} />
       </details>}
+      <Entries expenses={standalone} patient={patient} store={store} writable={writable} refresh={refresh} />
+      <ShareExpenses expenses={standalone} />
     </section>
     <section className="card"><h2>Hospitalisation and other events</h2>
       {!data.events.length && <p>No expense events have been recorded.</p>}

@@ -1,3 +1,5 @@
+import { AcceptCaregiverInvitation } from '../access/AcceptCaregiverInvitation'
+import { clearInvitation } from '../access/invitationUrl'
 import { whatsappAppLink } from '../sharing/links'
 import { version } from '../../package.json'
 import { useEffect, useState } from 'react'
@@ -16,7 +18,9 @@ const navigation = [
   { name: 'Expenses', icon: Wallet },
   { name: 'More', icon: Settings },
 ] as const
-export function App({ auth, care, configurationError }: { auth?: Auth; care?: CareStore; configurationError: string }) {
+export function App({ auth, care, configurationError, invitation }: { auth?: Auth; care?: CareStore; configurationError: string; invitation?: string | null }) {
+  const [token, setToken] = useState(invitation)
+  const [patientListVersion, setPatientListVersion] = useState(0)
   const [online, setOnline] = useState(() => navigator.onLine)
   const [page, setPage] = useState<Page>('Home')
   const [account, setAccount] = useState<Account | null | undefined>(undefined)
@@ -41,6 +45,11 @@ export function App({ auth, care, configurationError }: { auth?: Auth; care?: Ca
     localStorage.setItem('sevasetu-theme', dark ? 'dark' : 'light')
   }, [dark])
 
+  function dismissInvitation() {
+    clearInvitation()
+    setToken(null)
+  }
+
   async function signOut() {
     setSignOutError(false)
     setSigningOut(true)
@@ -55,12 +64,12 @@ export function App({ auth, care, configurationError }: { auth?: Auth; care?: Ca
   }
 
   const accountPanel = account ? <section className="card">
-    <h2>Caregiver account</h2><p>Signed in as {account.email}</p>
+    <h2>Your account</h2><p>Signed in as {account.email}</p>
     <button className="primary" onClick={signOut} disabled={signingOut}>{signingOut ? 'Signing out…' : 'Sign out'}</button>
     {signOutError && <p className="error" role="alert">Sign-out failed. Please try again.</p>}
   </section> : auth && account === undefined
     ? <p role="status">Checking your session…</p>
-    : <SignIn auth={auth} configurationError={configurationError} />
+    : <SignIn auth={auth} configurationError={configurationError} invited={!!token} />
 
   return <>
     <a className="skip" href="#main">Skip to content</a>
@@ -81,7 +90,13 @@ export function App({ auth, care, configurationError }: { auth?: Auth; care?: Ca
         {!online ? <section className="card"><h1>You’re offline</h1><p role="status">Reconnect to access patient information and resume care tracking.</p></section>
           : account && care ? <>
           <h1>{page === 'Home' ? 'Care dashboard' : page === 'Records' ? 'Health records' : page === 'More' ? 'Patient and account' : page}</h1>
-          <Workspace key={account.id} userId={account.id} store={care} page={page} go={setPage} />
+          {token && <AcceptCaregiverInvitation key={account.id} email={account.email} token={token} store={care}
+            dismiss={dismissInvitation} accepted={() => {
+              dismissInvitation()
+              setPatientListVersion(current => current + 1)
+              setPage('Home')
+            }} />}
+          <Workspace key={account.id + ':' + patientListVersion} userId={account.id} store={care} page={page} go={setPage} />
           {page === 'More' && accountPanel}
           {page === 'Expenses' && <SplitCalculator />}
         </> : <>

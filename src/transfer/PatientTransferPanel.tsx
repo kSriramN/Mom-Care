@@ -48,7 +48,7 @@ export default function PatientTransferPanel({ patient, store, refresh }: {
     {draft && <>
       <h3>Review import into {patient.name}</h3>
       {draft.profile?.name && <p>Patient name in file: {draft.profile.name}</p>}
-      <p>Import fills blank profile fields and adds entries. Imported medication and feeding plans are unverified.</p>
+      <p>Import fills blank profile fields and adds entries. Medication and feeding plans are saved as drafts.</p>
       {draft.profile && <details><summary>Review profile fields</summary>
         <pre>{JSON.stringify(draft.profile, null, 2)}</pre>
       </details>}

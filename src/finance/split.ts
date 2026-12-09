@@ -49,7 +49,7 @@ export function splitExpense(total: number, method: SplitMethod, values: number[
   return shares
 }
 
-export function formatPaise(paise: number): string {
+export function formatPaise(paise: number | bigint): string {
   const amount = BigInt(paise)
   const magnitude = amount < 0n ? -amount : amount
   const rupees = new Intl.NumberFormat('en-IN').format(magnitude / 100n)

@@ -51,6 +51,16 @@ export function createCareStore(client: SupabaseClient): CareStore {
       return data as Member[]
     },
     setMember: (p_patient, p_user, p_role, p_finance) => rpc('set_caregiver', { p_patient, p_user, p_role, p_finance }),
+    async createInvitation(p_patient, p_email, p_role, p_finance) {
+      const { data, error } = await client.rpc('create_caregiver_invitation', { p_patient, p_email, p_role, p_finance })
+      if (error?.code === 'PGRST202') throw new Error('Caregiver invitations require Supabase migration 008.')
+      if (error || typeof data !== 'string') throw new Error('Could not create the invitation. Check the email and your access.')
+      return data
+    },
+    async acceptInvitation(p_token) {
+      const { error } = await client.rpc('accept_caregiver_invitation', { p_token })
+      if (error) throw new Error('This invitation could not be accepted. Check that you signed in with the invited, confirmed email. If the link expired, ask the owner for a new one.')
+    },
     revokeMember: (p_patient, p_user) => rpc('revoke_caregiver', { p_patient, p_user }),
     async list(table, patient, order) {
       const { data, error } = await client.from(table).select('*').eq('patient_id', patient).order(order, { ascending: false })
@@ -71,6 +81,17 @@ export function createCareStore(client: SupabaseClient): CareStore {
     },
     archiveItem: (p_patient, p_entity, p_id, p_reason) => rpc('archive_care_item', { p_patient, p_entity, p_id, p_reason }),
     reconcileDose: (p_id, p_status, p_notes) => rpc('reconcile_dose', { p_id, p_status, p_notes }),
+    async confirmMedicationDraft(p_patient, schedule, p_start, p_end) {
+      const { name, dose, route, instructions, schedule_type, times_local, timezone } = schedule
+      const { error } = await client.rpc('confirm_medication_draft', {
+        p_patient, p_schedule: schedule.id, p_start, p_end,
+        p_expected: { name, dose, route, instructions, schedule_type, times_local, timezone },
+      })
+      if (error?.code === 'PGRST202') throw new Error('Confirming drafts requires Supabase migration 007.')
+      if (error?.code === '40001') throw new Error('The draft changed. Refresh before confirming.')
+      if (error?.message.includes('Overlapping confirmed plan')) throw new Error('Review the existing confirmed plan for this medicine before continuing.')
+      if (error) throw new Error('Could not confirm this draft. Review its dates and your access.')
+    },
     createDose: (p_schedule, p_time) => rpc('create_dose', { p_schedule, p_time }),
     claimDose: p_id => rpc('claim_dose', { p_id }),
     finishDose: (p_id, p_status, p_notes) => rpc('finish_dose', { p_id, p_status, p_notes }),

@@ -45,7 +45,7 @@ function PatientPages({ store, patient, page, tab, setTab, openCare }: {
   if (!data) return <p role="status">Loading patient data…</p>
   const props = { store, patient, data, refresh }
 
-  if (page === 'Home') return <Dashboard data={data} openCare={openCare} />
+  if (page === 'Home') return <Dashboard {...props} openCare={openCare} />
   if (page === 'Records') return <Records {...props} />
   if (page === 'Expenses') return <Ledger {...props} />
   return <>
@@ -81,7 +81,7 @@ export function Workspace({ store, userId, page, go }: { store: CareStore; userI
     return () => { active = false; window.removeEventListener('focus', update) }
   }, [store, userId, revision])
 
-  if (error) return <section className="card"><p className="error" role="alert">Patient access could not be verified.</p>
+  if (error) return <section className="card"><p className="error" role="alert">Could not load your patient list.</p>
     <button className="secondary" onClick={refresh}>Retry</button></section>
   if (!patients) return <p role="status">Loading your patients…</p>
   const current = patients.find(patient => patient.id === selected) ?? patients[0]
@@ -92,7 +92,7 @@ export function Workspace({ store, userId, page, go }: { store: CareStore; userI
         <label>Patient<select value={current.id} onChange={event => setSelected(event.target.value)}>
           {patients.map(patient => <option key={patient.id} value={patient.id}>{patient.name}</option>)}
         </select></label>
-        <span className="status">{current.membership.role}</span>
+        <span className="status">Your access: <span className="role-label">{current.membership.role}</span></span>
       </section>
       {page === 'More'
         ? <>

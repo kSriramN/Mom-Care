@@ -1,3 +1,4 @@
+import { displayInstructions } from './displayInstructions'
 import { SavedTextEditor } from './SavedTextEditor'
 import { ArchiveForm } from './ArchiveForm'
 import { useState } from 'react'
@@ -16,9 +17,9 @@ export function Diet({ patient, store, data, refresh }: { patient: Patient; stor
       {plans.map(plan => {
         const log = data.feeds.find(feed => feed.plan_id === plan.id && kolkataDate(new Date(feed.scheduled_at)) === date)
         return <details className="record" key={plan.id}>
-          <summary><strong>{plan.description}</strong><span>{plan.scheduled_time.slice(0, 5)} IST · {log ? 'Logged' : plan.verified_at ? 'Verified' : 'Unverified'}</span></summary>
+          <summary><strong>{plan.description}</strong><span>{plan.scheduled_time.slice(0, 5)} IST · {log ? 'Logged' : plan.verified_at ? 'Confirmed' : 'Draft'}</span></summary>
           <p>Planned quantity {plan.quantity_ml ?? '—'} mL</p>
-          {plan.instructions && <p>{plan.instructions}</p>}
+          {plan.instructions && <p>{displayInstructions(plan.instructions)}</p>}
           {log && <p>{kolkataTime(log.scheduled_at)} · Actual {log.actual_ml ?? '—'} mL · Flush {log.flush_ml ?? '—'} mL {log.notes && `· ${log.notes}`}</p>}
           {patient.membership.role === 'owner' && <SavedTextEditor store={store} patient={patient}
             entity="diet_plans" id={plan.id} refresh={refresh}

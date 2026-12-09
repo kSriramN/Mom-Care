@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './app/App'
 import { createSupabaseAuth, createSupabaseRecovery } from './access/supabaseAuth'
+import { captureInvitation } from './access/invitationUrl'
 import { isPasswordRecoveryPage } from './access/recoveryUrl'
 import { ResetPassword } from './access/ResetPassword'
 import type { PasswordRecovery } from './access/auth'
@@ -11,6 +12,7 @@ const { VITE_SUPABASE_URL: url, VITE_SUPABASE_PUBLISHABLE_KEY: key } = import.me
 let services: ReturnType<typeof createSupabaseAuth> | undefined
 const currentUrl = new URL(window.location.href)
 const resetting = isPasswordRecoveryPage(currentUrl)
+const invitation = resetting ? null : captureInvitation()
 let recovery: PasswordRecovery | undefined
 let configurationError = ''
 try {
@@ -23,7 +25,7 @@ try {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>{resetting ? <ResetPassword recovery={recovery} />
-    : <App auth={services?.auth} care={services?.care} configurationError={configurationError} />}</StrictMode>,
+    : <App invitation={invitation} auth={services?.auth} care={services?.care} configurationError={configurationError} />}</StrictMode>,
 )
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

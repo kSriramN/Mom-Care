@@ -1,10 +1,11 @@
+import type { CareStore, Patient } from './care'
 import { groupVitalReadings } from './bloodPressure'
 import { PeriodSchedule } from './PeriodSchedule'
 import { Activity, CalendarDays, Clock, Pill, Utensils } from 'lucide-react'
 import { kolkataDate, kolkataTime, localInstant } from './forms'
 import type { CareData } from './workspace'
 
-export function Dashboard({ data, openCare }: { data: CareData; openCare: (tab: 'Medicines' | 'Feeding' | 'Vitals and handover' | 'Appointments') => void }) {
+export function Dashboard({ data, patient, store, refresh, openCare }: { data: CareData; patient: Patient; store: CareStore; refresh: () => void; openCare: (tab: 'Medicines' | 'Feeding' | 'Vitals and handover' | 'Appointments') => void }) {
   const now = new Date()
   const today = kolkataDate(now)
   const todayDoses = data.doses.filter(dose => kolkataDate(new Date(dose.scheduled_at)) === today)
@@ -26,10 +27,10 @@ export function Dashboard({ data, openCare }: { data: CareData; openCare: (tab: 
     })),
   ].filter(item => new Date(item.time) >= now).sort((a, b) => a.time.localeCompare(b.time))[0]
   return <>
-    <PeriodSchedule data={data} openCare={openCare} />
+    <PeriodSchedule data={data} patient={patient} store={store} refresh={refresh} openCare={openCare} />
     <section className="card">
       <h2>Today’s care progress</h2>
-      <p>{given + fed} of {total} prepared doses and verified feedings logged</p>
+      <p>{given + fed} of {total} scheduled care items completed</p>
       {total > 0 && <progress aria-label="Today’s care progress" max={total} value={given + fed} />}
       <div className="metric-grid">
         <button onClick={() => openCare('Medicines')}><Pill aria-hidden="true" /><strong>Medicines</strong><span>{given}/{todayDoses.length} given</span></button>

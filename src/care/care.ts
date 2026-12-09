@@ -51,12 +51,15 @@ export interface CareStore {
   updatePatient(id: string, data: PatientDetails): Promise<void>
   members(patient: string): Promise<Member[]>
   setMember(patient: string, user: string, role: Exclude<Role, 'owner'>, finance: boolean): Promise<void>
+  createInvitation(patient: string, email: string, role: Exclude<Role, 'owner'>, finance: boolean): Promise<string>
+  acceptInvitation(token: string): Promise<void>
   revokeMember(patient: string, user: string): Promise<void>
   list<T extends CareTable>(table: T, patient: string, order: keyof Tables[T] & string): Promise<Tables[T][]>
   add<T extends Insertable>(table: T, patient: string, data: Partial<Omit<Tables[T], 'id'>>): Promise<void>
   recordBloodPressure(patient: string, measuredAt: string, reading: { systolic: number; diastolic: number }): Promise<void>
   archiveItem(patient: string, entity: ArchiveEntity, id: string, reason: string): Promise<void>
   reconcileDose(id: string, status: Exclude<Outcome, 'uncertain'>, notes: string): Promise<void>
+  confirmMedicationDraft(patient: string, schedule: Tables['medication_schedules'], start: string, end: string | null): Promise<void>
   createDose(schedule: string, time: string): Promise<void>
   claimDose(dose: string): Promise<void>
   finishDose(dose: string, outcome: Outcome, notes: string | null): Promise<void>
