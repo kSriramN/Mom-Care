@@ -79,7 +79,13 @@ export function createCareStore(client: SupabaseClient): CareStore {
       ])
       if (error) throw error
     },
-    archiveItem: (p_patient, p_entity, p_id, p_reason) => rpc('archive_care_item', { p_patient, p_entity, p_id, p_reason }),
+    async archiveItem(p_patient, p_entity, p_id, p_reason) {
+      const { error } = await client.rpc('archive_care_item', { p_patient, p_entity, p_id, p_reason })
+      if (error?.code === 'PGRST202' && p_entity === 'medical_record') {
+        throw new Error('Record removal requires Supabase migration 003.')
+      }
+      if (error) throw error
+    },
     reconcileDose: (p_id, p_status, p_notes) => rpc('reconcile_dose', { p_id, p_status, p_notes }),
     async confirmMedicationDraft(p_patient, schedule, p_start, p_end) {
       const { name, dose, route, instructions, schedule_type, times_local, timezone } = schedule

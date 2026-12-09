@@ -96,3 +96,7 @@ On Home, an owner can prepare an individual scheduled dose. Claim the prepared d
 ## Update the installed web app
 
 Open **More → App version → Check for updates**. SevaSetu checks the latest published production build on the same host. If it finds a different build, save any open changes and select **Reload to update**. A GitHub merge becomes available after the hosting platform builds and publishes it.
+
+## Remove a record from the active list
+
+As the patient owner, open **Records**, expand the record, and choose **Remove record → Move to archive** after entering a reason. The record disappears from the active list and is listed under **Archived records**. Its text and attachments remain in storage. This action uses migration 003 and does not require the care safeguards build flag.
