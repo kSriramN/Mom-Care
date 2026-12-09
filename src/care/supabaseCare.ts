@@ -51,6 +51,11 @@ export function createCareStore(client: SupabaseClient): CareStore {
       return data as Member[]
     },
     setMember: (p_patient, p_user, p_role, p_finance) => rpc('set_caregiver', { p_patient, p_user, p_role, p_finance }),
+    createInvitation: (p_patient, p_email, p_role, p_finance) => rpc<string>('create_caregiver_invitation', { p_patient, p_email, p_role, p_finance }),
+    async acceptInvitation(p_token) {
+      const { error } = await client.rpc('accept_caregiver_invitation', { p_token })
+      if (error) throw new Error('This invitation could not be accepted. Check that you signed in with the invited, confirmed email. If the link expired, ask the owner for a new one.')
+    },
     revokeMember: (p_patient, p_user) => rpc('revoke_caregiver', { p_patient, p_user }),
     async list(table, patient, order) {
       const { data, error } = await client.from(table).select('*').eq('patient_id', patient).order(order, { ascending: false })

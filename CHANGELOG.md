@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Added email-bound caregiver invitations and in-app registration with a user-chosen password.
+- Added itemized expense summaries with optional descriptions for WhatsApp sharing.
+
 ## 0.2.3
 
 - Added paired blood pressure entry in systolic/diastolic format and support for formatted rupee and percentage inputs.

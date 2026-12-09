@@ -13,6 +13,7 @@ const jwt = [
 async function fakeSupabase(page: Page) {
   const seen: URL[] = []
   let readings: object[] = []
+  const expenses: object[] = []
   let betaTitle = 'Fixture record B'
   let betaNote: string | null = 'Original fictional note'
   await page.route('http://127.0.0.1:55531/**', async route => {
@@ -27,6 +28,21 @@ async function fakeSupabase(page: Page) {
       if (password !== 'fictional-password') return route.fulfill({ status: 400, headers, json: { error_code: 'invalid_credentials', msg: 'Invalid' } })
       return route.fulfill({ headers, json: { access_token: jwt, refresh_token: 'fictional-refresh-token', expires_in: 3600, user } })
     }
+    if (url.pathname === '/auth/v1/signup') {
+      expect(route.request().postDataJSON()).toMatchObject({ email: user.email, password: 'fictional-password' })
+      return route.fulfill({ headers, json: { user } })
+    }
+    if (url.pathname === '/rest/v1/rpc/accept_caregiver_invitation') {
+      expect(route.request().postDataJSON().p_token).toBe('00000000-0000-4000-8000-000000000088')
+      return route.fulfill({ headers, status: 204 })
+    }
+    if (url.pathname === '/rest/v1/rpc/record_expense') {
+      const { p_title, p_category, p_amount, p_paid_on, p_payer_name } = route.request().postDataJSON()
+      expenses.push({ id: 'expense-fixture', title: p_title, category: p_category, amount_paise: p_amount,
+        paid_on: p_paid_on, payer_name: p_payer_name, created_by: accountId, notes: null, event_id: null })
+      return route.fulfill({ headers, status: 204 })
+    }
+    if (url.pathname === '/rest/v1/expenses') return route.fulfill({ headers, json: expenses })
     if (url.pathname === '/auth/v1/recover') {
       expect(route.request().postDataJSON().email).toBe(user.email)
       expect(new URL(url.searchParams.get('redirect_to')!).pathname).toBe('/reset-password')
@@ -220,4 +236,46 @@ test('saves a slash-formatted blood pressure as one pair and displays both value
   await page.getByRole('button', { name: 'Save vital' }).click()
   await expect(page.getByText('110/50 mmHg', { exact: false })).toBeVisible()
   expect(seen.some(url => url.pathname === '/rest/v1/vitals')).toBe(true)
+})
+
+test('registers with a user-chosen password and accepts a caregiver invitation after sign-in', async ({ page }) => {
+  const seen = await fakeSupabase(page)
+  await page.goto('/#invite=00000000-0000-4000-8000-000000000088')
+  await page.getByRole('button', { name: 'Create caregiver account' }).click()
+  await page.getByLabel('Email').fill(user.email)
+  await page.getByLabel('Password', { exact: true }).fill('fictional-password')
+  await page.getByLabel('Confirm password').fill('fictional-password')
+  await page.getByRole('button', { name: 'Create account', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('confirmation email')
+  expect(new URL(page.url()).hash).toBe('')
+  await page.getByRole('button', { name: 'Back to sign-in' }).click()
+  await page.getByLabel('Password', { exact: true }).fill('fictional-password')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByRole('button', { name: 'Accept invitation' }).click()
+  await expect(page.getByRole('heading', { name: 'Caregiver invitation' })).toHaveCount(0)
+  expect(seen.some(url => url.pathname.endsWith('/accept_caregiver_invitation'))).toBe(true)
+})
+
+test('records what an expense was for and previews itemized sharing', async ({ page }) => {
+  await fakeSupabase(page)
+  await page.goto('/')
+  await page.getByLabel('Email').fill(user.email)
+  await page.getByLabel('Password').fill('fictional-password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByRole('combobox', { name: 'Patient', exact: true }).selectOption(beta)
+  await page.getByRole('button', { name: 'Expenses', exact: true }).click()
+  await page.getByText('Add expense', { exact: true }).click()
+  await page.getByLabel('What was it for?').fill('Fixture supplies')
+  await page.getByLabel('Category').fill('Supplies')
+  await page.getByLabel('Amount (₹)', { exact: true }).fill('₹1,500.50')
+  await page.getByLabel('Payer', { exact: true }).fill('Private fixture payer')
+  await page.getByRole('button', { name: 'Record expense' }).click()
+  await expect(page.getByText('Fixture supplies', { exact: true })).toBeVisible()
+  await page.getByText('Share itemized expense summary').click()
+  await page.getByRole('checkbox', { name: 'Include expense descriptions' }).check()
+  const url = new URL((await page.getByRole('link', { name: 'Open WhatsApp draft' }).getAttribute('href'))!)
+  const summary = url.searchParams.get('text')
+  expect(summary).toContain('Fixture supplies (Supplies)')
+  expect(summary).toContain('Total: ₹1,500.50')
+  expect(summary).not.toContain('Private fixture payer')
 })

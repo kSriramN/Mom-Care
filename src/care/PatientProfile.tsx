@@ -1,3 +1,4 @@
+import { InviteCaregiver } from './InviteCaregiver'
 import { useEffect, useState } from 'react'
 import type { CareStore, Member, Patient } from './care'
 import { EditForm, field, optional, useOperation } from './forms'
@@ -70,7 +71,8 @@ export function PatientProfile({ store, patient, refresh }: { store: CareStore; 
     </section>
     {owner && <section className="card">
       <h2>Caregiver access</h2>
-      <p>The caregiver needs an existing Supabase Auth account. Use their user ID to grant or update patient access.</p>
+      <InviteCaregiver key={patient.id} patient={patient} store={store} />
+      <p>Use an existing user ID to grant or update access directly.</p>
       {memberError && <p role="alert" className="error">Caregiver access list could not be loaded.</p>}
       {revoke.error && <p role="alert" className="error">{revoke.error}</p>}
       <ul className="rows">{members.map(member => <li key={member.user_id}>

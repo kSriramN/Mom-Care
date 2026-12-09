@@ -74,3 +74,15 @@ On the SevaSetu sign-in page, select **Forgot password?** and enter the caregive
 ## Record blood pressure
 
 In **Care → Vitals and handover → Log a vital**, choose **Blood pressure (mmHg)** and enter both numbers as displayed on the monitor, for example `110/50`. Both values are saved together with one timestamp. Previous single-value entries remain available. The existing database supports this without a migration.
+
+## Invite caregivers from the app
+
+Apply [migration 008](supabase/migrations/008_caregiver_invitations.sql). In Supabase Auth, enable email sign-ups and email confirmation, set the Site URL to the app URL, and enable email delivery for caregivers using custom SMTP if needed. No new Netlify variable is required.
+
+The patient owner opens **More → Caregiver access → Invite by email**, selects the role and optional expense access, and privately sends the one-time link. The user opens the link and selects **Create caregiver account** to set their own password. Existing users can sign in directly. After email confirmation, reopen the invitation link if needed, sign in with the invited address, and click **Accept invitation**. Registration alone grants no access to another person's records.
+
+## Record and share expenses
+
+Apply migration 002 if needed, set `VITE_ENABLE_FINANCE_LEDGER=true` in Netlify production build variables, and deploy. An owner or caregiver with finance access can use **Expenses → Medical expenses → Add expense** to record what the expense was for, its category, amount, date, and payer. Use an expense event to record a shared charge and split it among the event's participants.
+
+Open **Share itemized expense summary** to preview categories, dates, amounts, the total, and event balances when available. Select **Include expense descriptions** if you want the descriptions in your WhatsApp draft. Payer names and notes stay out of the summary.

@@ -33,6 +33,15 @@ export function createSupabaseAuth(url: string, key: string): { auth: Auth; care
       if (error?.status === 429) throw new Error('Too many attempts. Wait a few minutes and try again.')
       if (error) throw new Error('Sign-in is unavailable. Check your connection and try again.')
     },
+    async register(email, password) {
+      const { error } = await client.auth.signUp({
+        email, password, options: { emailRedirectTo: new URL('/', window.location.origin).href },
+      })
+      if (error?.code === 'signup_disabled') throw new Error('Registration is disabled. Ask the app administrator to enable it.')
+      if (error?.status === 429) throw new Error('Too many requests. Wait a few minutes and try again.')
+      if (error?.code === 'weak_password') throw new Error('Choose a stronger password.')
+      if (error) throw new Error('Could not register. Check your email and try again.')
+    },
     async requestPasswordReset(email) {
       const { error } = await client.auth.resetPasswordForEmail(email, {
         redirectTo: passwordRecoveryUrl(window.location.origin),
