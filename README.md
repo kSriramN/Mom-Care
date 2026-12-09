@@ -92,3 +92,7 @@ Open **Share itemized expense summary** to preview categories, dates, amounts, t
 If the plan is a draft, the owner who created or imported it can open it under **Care → Medicines → Medication plans**, check the prescription and dates, and select **Confirm medication plan**. This action requires [migration 007](supabase/migrations/007_confirm_medication_draft.sql). It does not create any doses.
 
 On Home, an owner can prepare an individual scheduled dose. Claim the prepared dose before administering it. Once it has been given, tick **Dose given** on Home or under **Care → Medicines**. The checkbox stays checked once the dose is recorded. Other outcomes are available under **Care → Medicines**. No new Netlify variable is needed.
+
+## Update the installed web app
+
+Open **More → App version → Check for updates**. SevaSetu checks the latest published production build on the same host. If it finds a different build, save any open changes and select **Reload to update**. A GitHub merge becomes available after the hosting platform builds and publishes it.

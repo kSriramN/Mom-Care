@@ -1,7 +1,7 @@
 import { AcceptCaregiverInvitation } from '../access/AcceptCaregiverInvitation'
 import { clearInvitation } from '../access/invitationUrl'
 import { whatsappAppLink } from '../sharing/links'
-import { version } from '../../package.json'
+import { UpdatePanel } from '../update/UpdatePanel'
 import { useEffect, useState } from 'react'
 import { FileText, HeartPulse, House, Moon, Settings, Sun, Wallet } from 'lucide-react'
 import type { Account, Auth } from '../access/auth'
@@ -116,7 +116,7 @@ export function App({ auth, care, configurationError, invitation }: { auth?: Aut
             Share app link on WhatsApp
           </a>
         </section>}
-        {page === 'More' && <footer><small>SevaSetu v{version}</small></footer>}
+        {page === 'More' && online && <UpdatePanel />}
       </main>
     </div>
   </>

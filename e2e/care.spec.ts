@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
+import manifest from '../package.json' with { type: 'json' }
+
+const { version } = manifest
 
 const accountId = '00000000-0000-4000-8000-000000000001'
 const alpha = '00000000-0000-4000-8000-000000000010'
@@ -313,4 +316,22 @@ test('ticks a claimed medication dose as given from Home', async ({ page }) => {
   await expect(given).toBeChecked()
   await expect(given).toBeDisabled()
   await expect(page.getByText('Given', { exact: true })).toBeVisible()
+})
+
+test('checks the deployed app build and reloads only when asked', async ({ page }) => {
+  const currentBuild = process.env.DEPLOY_ID || process.env.COMMIT_REF || version
+  let buildId = currentBuild
+  await page.route('**/version.json?check=*', route => route.fulfill({ json: { version, buildId } }))
+  await page.goto('/')
+  await page.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('button', { name: 'Check for updates' }).click()
+  await expect(page.getByRole('status')).toContainText('latest published build')
+  buildId = 'fictional-new-deploy'
+  await page.getByRole('button', { name: 'Check for updates' }).click()
+  await expect(page.getByRole('status')).toContainText('A new build is available')
+  const updateRequest = page.waitForRequest(request => request.isNavigationRequest() && request.url().includes('app-update='))
+  await page.getByRole('button', { name: 'Reload to update' }).click()
+  await updateRequest
+  await expect(page.getByRole('heading', { name: 'Caregiver sign-in' })).toBeVisible()
+  expect(new URL(page.url()).searchParams.has('app-update')).toBe(false)
 })

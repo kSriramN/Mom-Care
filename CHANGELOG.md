@@ -3,6 +3,7 @@
 ## 0.2.6
 
 - Changed the light-mode page and app launch background to white.
+- Added an in-app update check for the latest published build.
 
 ## 0.2.5
 

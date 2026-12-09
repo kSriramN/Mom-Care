@@ -11,6 +11,10 @@ import './ui/styles.css'
 const { VITE_SUPABASE_URL: url, VITE_SUPABASE_PUBLISHABLE_KEY: key } = import.meta.env
 let services: ReturnType<typeof createSupabaseAuth> | undefined
 const currentUrl = new URL(window.location.href)
+if (currentUrl.searchParams.has('app-update')) {
+  currentUrl.searchParams.delete('app-update')
+  window.history.replaceState(window.history.state, '', currentUrl)
+}
 const resetting = isPasswordRecoveryPage(currentUrl)
 const invitation = resetting ? null : captureInvitation()
 let recovery: PasswordRecovery | undefined
