@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
+import manifest from '../package.json' with { type: 'json' }
+
+const { version } = manifest
 
 const accountId = '00000000-0000-4000-8000-000000000001'
 const alpha = '00000000-0000-4000-8000-000000000010'
@@ -16,6 +19,7 @@ async function fakeSupabase(page: Page) {
   const expenses: object[] = []
   let dose: { id: string; schedule_id: string; scheduled_at: string; status: string; claimed_by: string | null; notes: null } | undefined
   let betaTitle = 'Fixture record B'
+  let betaArchivedAt: string | null = null
   let betaNote: string | null = 'Original fictional note'
   await page.route('http://127.0.0.1:55531/**', async route => {
     const url = new URL(route.request().url())
@@ -95,13 +99,20 @@ async function fakeSupabase(page: Page) {
     }
     if (url.pathname === '/rest/v1/medical_records') {
       const isAlpha = url.searchParams.get('patient_id') === 'eq.' + alpha
-      return route.fulfill({ headers, json: [{ id: '1', title: isAlpha ? 'Fixture record A' : betaTitle, record_type: 'Visit', record_date: '2027-01-01', notes: isAlpha ? 'Viewer fixture note' : betaNote, created_by: accountId }] })
+      return route.fulfill({ headers, json: [{ id: '1', title: isAlpha ? 'Fixture record A' : betaTitle, record_type: 'Visit', record_date: '2027-01-01', notes: isAlpha ? 'Viewer fixture note' : betaNote, archived_at: isAlpha ? null : betaArchivedAt, created_by: accountId }] })
     }
     if (url.pathname === '/rest/v1/rpc/import_patient_transfer') {
       const input = route.request().postDataJSON()
       expect(input.p_patient).toBe(beta)
       expect(input.p_data.observations).toEqual([{ notes: 'Fictional reviewed note' }])
       return route.fulfill({ headers, json: true })
+    }
+    if (url.pathname === '/rest/v1/rpc/archive_care_item') {
+      expect(route.request().postDataJSON()).toEqual({
+        p_patient: beta, p_entity: 'medical_record', p_id: '1', p_reason: 'Fixture removal',
+      })
+      betaArchivedAt = '2027-01-01T03:00:00Z'
+      return route.fulfill({ headers, status: 204 })
     }
     if (url.pathname === '/rest/v1/rpc/correct_saved_text') {
       const input = route.request().postDataJSON()
@@ -149,6 +160,7 @@ test('signs in, scopes patient data, hides viewer edits and clears records on si
   await expect(page.getByText('Viewer fixture note')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Edit note' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Edit saved text' })).toHaveCount(0)
+  await expect(page.getByText('Remove record', { exact: true })).toHaveCount(0)
   expect(seen.some(url => url.pathname === '/rest/v1/expenses')).toBe(false)
   await page.getByRole('combobox', { name: 'Patient', exact: true }).selectOption(beta)
   await expect(page.getByText('Fixture record B')).toBeVisible()
@@ -166,6 +178,12 @@ test('signs in, scopes patient data, hides viewer edits and clears records on si
   await page.getByRole('button', { name: 'Edit saved text' }).click()
   await page.getByRole('textbox', { name: 'Record title' }).fill('Amended record title')
   await page.getByRole('button', { name: 'Save text changes' }).click()
+  await expect(page.getByText('Amended record title')).toBeVisible()
+  await page.getByText('Remove record', { exact: true }).click()
+  await page.getByLabel('Reason for archiving').fill('Fixture removal')
+  await page.getByRole('button', { name: 'Move to archive' }).click()
+  await expect(page.getByText('No matching records.')).toBeVisible()
+  await page.getByText('Archived records (1)').click()
   await expect(page.getByText('Amended record title')).toBeVisible()
   await page.getByRole('button', { name: 'More', exact: true }).click()
   await expect(page.getByText(/SevaSetu v\d+\.\d+\.\d+/)).toBeVisible()
@@ -313,4 +331,22 @@ test('ticks a claimed medication dose as given from Home', async ({ page }) => {
   await expect(given).toBeChecked()
   await expect(given).toBeDisabled()
   await expect(page.getByText('Given', { exact: true })).toBeVisible()
+})
+
+test('checks the deployed app build and reloads only when asked', async ({ page }) => {
+  const currentBuild = process.env.DEPLOY_ID || process.env.COMMIT_REF || version
+  let buildId = currentBuild
+  await page.route('**/version.json?check=*', route => route.fulfill({ json: { version, buildId } }))
+  await page.goto('/')
+  await page.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('button', { name: 'Check for updates' }).click()
+  await expect(page.getByRole('status')).toContainText('latest published build')
+  buildId = 'fictional-new-deploy'
+  await page.getByRole('button', { name: 'Check for updates' }).click()
+  await expect(page.getByRole('status')).toContainText('A new build is available')
+  const updateRequest = page.waitForRequest(request => request.isNavigationRequest() && request.url().includes('app-update='))
+  await page.getByRole('button', { name: 'Reload to update' }).click()
+  await updateRequest
+  await expect(page.getByRole('heading', { name: 'Caregiver sign-in' })).toBeVisible()
+  expect(new URL(page.url()).searchParams.has('app-update')).toBe(false)
 })

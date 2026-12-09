@@ -6,9 +6,11 @@ export const careSafeguardsEnabled = import.meta.env.VITE_ENABLE_CARE_SAFEGUARDS
 export function ArchiveForm({ store, patient, entity, id, refresh }: {
   store: CareStore; patient: Patient; entity: ArchiveEntity; id: string; refresh: () => void
 }) {
-  if (!careSafeguardsEnabled || patient.membership.role !== 'owner') return null
-  return <details><summary>Archive item</summary>
-    <EditForm label="Archive" save={async values => {
+  const record = entity === 'medical_record'
+  if (patient.membership.role !== 'owner' || (!record && !careSafeguardsEnabled)) return null
+  return <details><summary>{record ? 'Remove record' : 'Archive item'}</summary>
+    {record && <p>Remove this record from the active list. Its history and attachments will be kept.</p>}
+    <EditForm label={record ? 'Move to archive' : 'Archive'} save={async values => {
       await store.archiveItem(patient.id, entity, id, field(values, 'reason'))
       refresh()
     }}>

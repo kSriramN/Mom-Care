@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.6
+
+- Changed the light-mode page and app launch background to white.
+- Added an in-app update check for the latest published build.
+- Made record removal accessible to patient owners and listed archived records separately.
+
 ## 0.2.5
 
 - Added an orange and gray theme in light and dark modes and clarified the signed-in user’s patient access label.

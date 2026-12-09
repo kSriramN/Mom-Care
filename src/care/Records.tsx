@@ -10,6 +10,7 @@ export function Records({ patient, store, data, refresh }: { patient: Patient; s
   const [search, setSearch] = useState('')
   const download = useOperation()
   const canWrite = patient.membership.role !== 'viewer'
+  const archived = data.records.filter(record => record.archived_at)
   const records = data.records.filter(record => !record.archived_at &&
     `${record.title} ${record.record_type}`.toLowerCase().includes(search.trim().toLowerCase()))
 
@@ -63,8 +64,14 @@ export function Records({ patient, store, data, refresh }: { patient: Patient; s
         }}>
           <label>Attachment<input type="file" name="file" accept="application/pdf,image/jpeg,image/png,image/webp" required /></label>
         </EditForm>}
-          <ArchiveForm store={store} patient={patient} entity="medical_record" id={record.id} refresh={refresh} />
+        <ArchiveForm store={store} patient={patient} entity="medical_record" id={record.id} refresh={refresh} />
       </details>)}
     </section>
+    {patient.membership.role === 'owner' && archived.length > 0 && <details className="card">
+      <summary>Archived records ({archived.length})</summary>
+      <ul className="rows">{archived.map(record => <li key={record.id}>
+        <strong>{record.title}</strong><span>{record.record_date}</span>
+      </li>)}</ul>
+    </details>}
   </>
 }

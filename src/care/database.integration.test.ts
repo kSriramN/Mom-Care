@@ -295,3 +295,19 @@ it('confirms an owner draft only when the reviewed text matches and the dates do
   expect((await db.query('select status from public.dose_occurrences where id=$1', [dose])).rows).toEqual([{ status: 'given' }])
   await expect(db.query(confirm, [patient, await draft(), ...args.slice(2)])).rejects.toThrow(/Overlapping/)
 })
+
+it('archives a health record for the patient owner and retains its attachments', async () => {
+  await actAs(owner)
+  const { rows: [{ id }] } = await db.query<{ id: string }>(
+    "insert into public.medical_records(patient_id,title,record_type) values($1,'Archive fixture','Report') returning id", [patient])
+  await db.query("insert into public.documents(patient_id,record_id,filename,object_path) values($1,$2,'fixture.pdf',$3)", [
+    patient, id, patient + '/archive-fixture.pdf',
+  ])
+  const remove = "select public.archive_care_item($1,'medical_record',$2,'Fixture removal')"
+  await actAs(caregiver)
+  await expect(db.query(remove, [patient, id])).rejects.toThrow(/Access denied/)
+  await actAs(owner)
+  await db.query(remove, [patient, id])
+  expect((await db.query('select id from public.medical_records where id=$1 and archived_at is null', [id])).rows).toEqual([])
+  expect((await db.query('select filename from public.documents where record_id=$1', [id])).rows).toEqual([{ filename: 'fixture.pdf' }])
+})
