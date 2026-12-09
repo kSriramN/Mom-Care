@@ -33,7 +33,7 @@ beforeAll(async () => {
     create publication supabase_realtime;
   `)
   // Exercise the production rollout in which draft confirmation shipped before optional archival.
-  for (const migration of ['001_foundation', '002_finance_ledger', '007_confirm_medication_draft', '003_care_safeguards', '004_care_note_corrections', '005_patient_transfer', '006_saved_text_corrections', '008_caregiver_invitations']) {
+  for (const migration of ['001_foundation', '002_finance_ledger', '007_confirm_medication_draft', '003_care_safeguards', '004_care_note_corrections', '005_patient_transfer', '006_saved_text_corrections', '008_caregiver_invitations', '009_expense_amount_corrections']) {
     await db.exec(await readFile(new URL(`../../supabase/migrations/${migration}.sql`, import.meta.url), 'utf8'))
   }
   await actAs(owner)
@@ -311,4 +311,30 @@ it('archives a health record for the patient owner and retains its attachments',
   await db.query(remove, [patient, id])
   expect((await db.query('select id from public.medical_records where id=$1 and archived_at is null', [id])).rows).toEqual([])
   expect((await db.query('select filename from public.documents where record_id=$1', [id])).rows).toEqual([{ filename: 'fixture.pdf' }])
+})
+
+it('corrects an expense amount and its allocations together and retains the previous amounts', async () => {
+  await actAs(owner)
+  const event = (await db.query<{ id: string }>("select public.create_expense_event($1,'Fixture corrections',current_date,null) as id", [patient])).rows[0].id
+  await db.query("select public.add_expense_participant($1,$2,'A'), public.add_expense_participant($1,$2,'B')", [patient, event])
+  const [payer, other] = (await db.query<{ id: string }>('select id from public.expense_participants where event_id=$1 order by name', [event])).rows.map(row => row.id)
+  const expense = '00000000-0000-4000-8000-000000000301'
+  await db.query("select public.record_expense($1,$2,$3,'Fixture bill','Fixture',100,current_date,false,null,$4,$5,$6)",
+    [expense, patient, event, payer, [payer, other], [75, 25]])
+  const correct = 'select public.correct_expense_amount($1,$2,$3,$4)'
+  await actAs(caregiver)
+  await expect(db.query(correct, [patient, expense, 100, 201])).rejects.toThrow(/access denied/i)
+  await actAs(owner)
+  await db.query(correct, [patient, expense, 100, 201])
+  await expect(db.query(correct, [patient, expense, 100, 300])).rejects.toThrow(/amount changed/)
+  const splits = await db.query('select amount_paise from public.expense_splits where expense_id=$1 order by amount_paise', [expense])
+  expect(splits.rows).toEqual([{ amount_paise: 50 }, { amount_paise: 151 }])
+  expect((await db.query('select amount_paise from public.expense_contributions where expense_id=$1', [expense])).rows)
+    .toEqual([{ amount_paise: 201 }])
+  expect((await db.query('select previous_amount_paise,new_amount_paise from public.expense_amount_revisions where expense_id=$1', [expense])).rows)
+    .toEqual([{ previous_amount_paise: 100, new_amount_paise: 201 }])
+  await db.query('select public.record_settlement($1,$2,$3,$4,$5,20)', ['00000000-0000-4000-8000-000000000302', patient, event, other, payer])
+  await expect(db.query(correct, [patient, expense, 201, 300])).rejects.toThrow(/Reverse existing settlements/)
+  expect((await db.query('select amount_paise from public.expenses where id=$1', [expense])).rows)
+    .toEqual([{ amount_paise: 201 }])
 })

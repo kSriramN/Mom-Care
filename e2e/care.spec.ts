@@ -16,7 +16,7 @@ const jwt = [
 async function fakeSupabase(page: Page) {
   const seen: URL[] = []
   let readings: object[] = []
-  const expenses: object[] = []
+  const expenses: ({ id: string; amount_paise: number } & Record<string, unknown>)[] = []
   let dose: { id: string; schedule_id: string; scheduled_at: string; status: string; claimed_by: string | null; notes: null } | undefined
   let betaTitle = 'Fixture record B'
   let betaArchivedAt: string | null = null
@@ -47,6 +47,12 @@ async function fakeSupabase(page: Page) {
         paid_on: p_paid_on, payer_name: p_payer_name, created_by: accountId, notes: null, event_id: null })
       return route.fulfill({ headers, status: 204 })
     }
+    if (url.pathname === '/rest/v1/rpc/correct_expense_amount') {
+      const input = route.request().postDataJSON()
+      expect(input).toEqual({ p_patient: beta, p_expense: 'expense-fixture', p_expected: 150050, p_amount: 149975 })
+      expenses[0].amount_paise = input.p_amount
+      return route.fulfill({ headers, status: 204 })
+    }
     if (url.pathname === '/rest/v1/expenses') return route.fulfill({ headers, json: expenses })
     if (url.pathname === '/auth/v1/recover') {
       expect(route.request().postDataJSON().email).toBe(user.email)
@@ -60,7 +66,7 @@ async function fakeSupabase(page: Page) {
     if (url.pathname === '/auth/v1/logout') return route.fulfill({ status: 204, headers })
     if (url.pathname === '/rest/v1/patients') return route.fulfill({ headers, json: [
       { id: alpha, name: 'Fictional Patient A', patient_members: [{ user_id: accountId, role: 'viewer', finance_access: false }] },
-      { id: beta, name: 'Fictional Patient B', patient_members: [{ user_id: accountId, role: 'owner', finance_access: true }] },
+      { id: beta, name: 'Fictional Patient With An Unusually Long Name For Narrow Screens', patient_members: [{ user_id: accountId, role: 'owner', finance_access: true }] },
     ] })
     if (url.pathname === '/rest/v1/medication_schedules') return route.fulfill({ headers, json: [
       { id: '1', name: 'Morning fixture medicine', dose: 'Fixture dose', route: 'Fixture route', schedule_type: 'fixed',
@@ -307,12 +313,16 @@ test('records what an expense was for and previews itemized sharing', async ({ p
   await page.getByLabel('Payer', { exact: true }).fill('Private fixture payer')
   await page.getByRole('button', { name: 'Record expense' }).click()
   await expect(page.getByText('Fixture supplies', { exact: true })).toBeVisible()
+  await page.getByText('Edit amount', { exact: true }).click()
+  await page.getByLabel('Corrected amount (₹)').fill('₹1,499.75')
+  await page.getByRole('button', { name: 'Save corrected amount' }).click()
+  await expect(page.getByText('₹1,499.75', { exact: true })).toBeVisible()
   await page.getByText('Share itemized expense summary').click()
   await page.getByRole('checkbox', { name: 'Include expense descriptions' }).check()
   const url = new URL((await page.getByRole('link', { name: 'Open WhatsApp draft' }).getAttribute('href'))!)
   const summary = url.searchParams.get('text')
   expect(summary).toContain('Fixture supplies (Supplies)')
-  expect(summary).toContain('Total: ₹1,500.50')
+  expect(summary).toContain('Total: ₹1,499.75')
   expect(summary).not.toContain('Private fixture payer')
 })
 
@@ -349,4 +359,20 @@ test('checks the deployed app build and reloads only when asked', async ({ page 
   await updateRequest
   await expect(page.getByRole('heading', { name: 'Caregiver sign-in' })).toBeVisible()
   expect(new URL(page.url()).searchParams.has('app-update')).toBe(false)
+})
+
+test('keeps a long patient name inside its card on a narrow phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await fakeSupabase(page)
+  await page.goto('/')
+  await page.getByLabel('Email').fill(user.email)
+  await page.getByLabel('Password').fill('fictional-password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByRole('combobox', { name: 'Patient', exact: true }).selectOption(beta)
+  const name = page.getByRole('heading', { name: 'Fictional Patient With An Unusually Long Name For Narrow Screens' })
+  const card = page.locator('.patient-picker')
+  await expect(name).toBeVisible()
+  const [nameBox, cardBox] = await Promise.all([name.boundingBox(), card.boundingBox()])
+  expect(nameBox!.x + nameBox!.width).toBeLessThan(cardBox!.x + cardBox!.width)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
 })

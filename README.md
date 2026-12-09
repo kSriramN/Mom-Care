@@ -100,3 +100,7 @@ Open **More → App version → Check for updates**. SevaSetu checks the latest 
 ## Remove a record from the active list
 
 As the patient owner, open **Records**, expand the record, and choose **Remove record → Move to archive** after entering a reason. The record disappears from the active list and is listed under **Archived records**. Its text and attachments remain in storage. This action uses migration 003 and does not require the care safeguards build flag.
+
+## Correct a saved expense amount
+
+Apply [migration 009](supabase/migrations/009_expense_amount_corrections.sql) after migration 002. Open **Expenses**, expand **Edit amount** under the expense, and save the corrected amount. For an open event, existing shares and contributions are rescaled in the same proportions and rounded to paise. Active settlements must be reversed before an event amount can change. Previous amounts and allocations are retained in the audit history.

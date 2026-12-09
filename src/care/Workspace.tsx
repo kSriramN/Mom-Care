@@ -89,10 +89,11 @@ export function Workspace({ store, userId, page, go }: { store: CareStore; userI
     {current ? <>
       <section className="card patient-picker">
         <div className="section-icon"><CircleUserRound size={24} aria-hidden="true" /></div>
-        <label>Patient<select value={current.id} onChange={event => setSelected(event.target.value)}>
-          {patients.map(patient => <option key={patient.id} value={patient.id}>{patient.name}</option>)}
-        </select></label>
+        <h2 className="patient-name">{current.name}</h2>
         <span className="status">Your access: <span className="role-label">{current.membership.role}</span></span>
+        {patients.length > 1 && <label className="patient-switch">Patient<select value={current.id} onChange={event => setSelected(event.target.value)}>
+          {patients.map(patient => <option key={patient.id} value={patient.id}>{patient.name}</option>)}
+        </select></label>}
       </section>
       {page === 'More'
         ? <>

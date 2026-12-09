@@ -42,6 +42,7 @@ export interface CareStore {
   eventBalances(patient: string, event: string): Promise<{ participant_id: string; balance: number }[]>
   createEvent(patient: string, title: string, start: string, end: string | null): Promise<void>
   addParticipant(patient: string, event: string, name: string): Promise<void>
+  correctExpenseAmount(patient: string, expense: string, expected: number, amount: number): Promise<void>
   recordExpense(input: ExpenseInput): Promise<void>
   settle(request: string, patient: string, event: string, from: string, to: string, amount: number): Promise<void>
   reverseSettlement(patient: string, event: string, settlement: string): Promise<void>
