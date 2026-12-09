@@ -11,3 +11,8 @@
     Referrer-Policy = "no-referrer"
     X-Content-Type-Options = "nosniff"
     X-Frame-Options = "DENY"
+
+[[redirects]]
+  from = "/reset-password"
+  to = "/index.html"
+  status = 200

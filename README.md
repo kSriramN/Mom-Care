@@ -64,3 +64,9 @@ Verified medication and feeding plans can be corrected through a separate unveri
 Home opens to the current India Standard Time period by default. Morning covers midnight to 11:59, Lunch covers 12:00–16:59, and Dinner covers 17:00 onward. Select a period to see its medicine, feeding, appointment, and handover sections. Draft medicines and feeds are marked unverified. Conditional medicines and those without fixed times are available in their detailed care views.
 
 **More → Share app link on WhatsApp** opens a draft containing only the app home URL. Recipients still sign in and need their own patient access.
+
+## Password recovery
+
+In **Supabase → Authentication → URL Configuration**, set the Site URL to the published app origin and add the reset callback to Redirect URLs. For the production site, add `https://sevasethu.netlify.app/reset-password`. Use the standard Supabase recovery email template with `{{ .ConfirmationURL }}`. Configure custom SMTP if recovery email must reach addresses outside the Supabase project team. The default mail service only delivers to project team addresses.
+
+On the SevaSetu sign-in page, select **Forgot password?** and enter the caregiver's Auth email. After following the link, choose a new password and sign in. The reset page uses a separate in-memory session and does not open patient records. Password recovery does not change patient membership.

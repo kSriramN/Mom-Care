@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- Added secure email password recovery and clearer caregiver sign-in errors.
+
 ## 0.2.1
 
 - Added Morning, Lunch, and Dinner dashboard views and a WhatsApp link for sharing the app.
