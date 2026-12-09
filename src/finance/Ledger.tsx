@@ -4,7 +4,7 @@ import type { CareStore, Patient, Tables } from '../care/care'
 import { EditForm, field, optional, kolkataDate, useOperation } from '../care/forms'
 import type { CareData } from '../care/workspace'
 import { whatsappDraft } from '../sharing/links'
-import { formatPaise, parsePaise, splitExpense, type SplitMethod } from './split'
+import { formatPaise, parsePercentage, parseRupees, splitExpense, type SplitMethod } from './split'
 
 export const financeWritesEnabled = import.meta.env.VITE_ENABLE_FINANCE_LEDGER === 'true'
 
@@ -26,10 +26,10 @@ function ExpenseForm({ patient, store, event, participants, refresh }: {
   const [method, setMethod] = useState<SplitMethod>('equal')
   const request = useRequestId()
   return <EditForm label="Record expense" save={async values => {
-    const amount = parsePaise(field(values, 'amount'))
+    const amount = parseRupees(field(values, 'amount'))
     if (amount <= 0) throw new Error('Enter a positive amount.')
     const shares = event ? splitExpense(amount, method, participants.map(person =>
-      method === 'equal' ? 0 : parsePaise(field(values, person.id)))) : []
+      method === 'equal' ? 0 : (method === 'percentage' ? parsePercentage : parseRupees)(field(values, person.id)))) : []
     const input = {
       p_patient: patient.id, p_event: event?.id ?? null,
       p_title: field(values, 'title'), p_category: field(values, 'category'),
@@ -144,7 +144,7 @@ function EventLedger({ patient, store, data, event, refresh, writable }: {
       <EditForm label="Record confirmed payment" save={async values => {
         const from = field(values, 'from')
         const to = field(values, 'to')
-        const amount = parsePaise(field(values, 'amount'))
+        const amount = parseRupees(field(values, 'amount'))
         const input = { from, to, amount }
         await store.settle(request.idFor(input), patient.id, event.id, from, to, amount)
         request.completed()

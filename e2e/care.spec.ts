@@ -12,6 +12,7 @@ const jwt = [
 
 async function fakeSupabase(page: Page) {
   const seen: URL[] = []
+  let readings: object[] = []
   let betaTitle = 'Fixture record B'
   let betaNote: string | null = 'Original fictional note'
   await page.route('http://127.0.0.1:55531/**', async route => {
@@ -46,6 +47,18 @@ async function fakeSupabase(page: Page) {
       { id: '2', name: 'Lunch fixture medicine', dose: 'Fixture dose', route: 'Fixture route', schedule_type: 'fixed',
         times_local: ['14:00:00'], timezone: 'Asia/Kolkata', starts_on: '2027-01-01', verified_at: null },
     ] })
+    if (url.pathname === '/rest/v1/vitals') {
+      if (route.request().method() === 'POST') {
+        const rows = route.request().postDataJSON()
+        expect(rows).toEqual([
+          { patient_id: beta, measured_at: '2027-01-01T02:30:00.000Z', unit: 'mmHg', metric: 'Systolic blood pressure', value: 110 },
+          { patient_id: beta, measured_at: '2027-01-01T02:30:00.000Z', unit: 'mmHg', metric: 'Diastolic blood pressure', value: 50 },
+        ])
+        readings = rows.map((row: object, index: number) => ({ ...row, id: 'vital-' + index, created_by: accountId }))
+        return route.fulfill({ headers, status: 201, body: '' })
+      }
+      return route.fulfill({ headers, json: readings })
+    }
     if (url.pathname === '/rest/v1/medical_records') {
       const isAlpha = url.searchParams.get('patient_id') === 'eq.' + alpha
       return route.fulfill({ headers, json: [{ id: '1', title: isAlpha ? 'Fixture record A' : betaTitle, record_type: 'Visit', record_date: '2027-01-01', notes: isAlpha ? 'Viewer fixture note' : betaNote, created_by: accountId }] })
@@ -186,4 +199,25 @@ test('requests a reset and updates the password through a recovery-only session'
   expect(new URL(page.url()).hash).toBe('')
   await page.getByRole('link', { name: 'Back to sign-in' }).click()
   await expect(page.getByRole('heading', { name: 'Caregiver sign-in' })).toBeVisible()
+})
+
+test('saves a slash-formatted blood pressure as one pair and displays both values', async ({ page }) => {
+  const seen = await fakeSupabase(page)
+  await page.goto('/')
+  await page.getByLabel('Email').fill(user.email)
+  await page.getByLabel('Password').fill('fictional-password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByRole('combobox', { name: 'Patient', exact: true }).selectOption(beta)
+  await page.getByRole('button', { name: 'Care', exact: true }).click()
+  await page.getByRole('button', { name: 'Vitals and handover', exact: true }).click()
+  await page.getByText('Log a vital', { exact: true }).click()
+  const reading = page.getByLabel('Blood pressure (systolic/diastolic)')
+  await reading.fill('110/')
+  await page.getByLabel('Measured at (IST)').fill('2027-01-01T08:00')
+  await page.getByRole('button', { name: 'Save vital' }).click()
+  await expect(page.getByRole('alert')).toContainText('Enter both blood pressure numbers')
+  await reading.fill('110/50')
+  await page.getByRole('button', { name: 'Save vital' }).click()
+  await expect(page.getByText('110/50 mmHg', { exact: false })).toBeVisible()
+  expect(seen.some(url => url.pathname === '/rest/v1/vitals')).toBe(true)
 })

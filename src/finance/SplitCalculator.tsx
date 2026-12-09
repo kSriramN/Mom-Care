@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { expenseSummary, whatsappDraft } from '../sharing/links'
-import { formatPaise, parsePaise, splitExpense, type SplitMethod } from './split'
+import { formatPaise, parsePercentage, parseRupees, splitExpense, type SplitMethod } from './split'
 
 export function SplitCalculator() {
   const [method, setMethod] = useState<SplitMethod>('equal')
@@ -14,9 +14,9 @@ export function SplitCalculator() {
     setError('')
     const data = new FormData(event.currentTarget)
     try {
-      const total = parsePaise(String(data.get('total')))
+      const total = parseRupees(String(data.get('total')))
       const values = Array.from({ length: count }, (_, index) =>
-        method === 'equal' ? 0 : parsePaise(String(data.get(`share-${index}`))))
+        method === 'equal' ? 0 : (method === 'percentage' ? parsePercentage : parseRupees)(String(data.get(`share-${index}`))))
       setResult({ total, shares: splitExpense(total, method, values) })
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'The split could not be calculated.')

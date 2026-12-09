@@ -1,3 +1,4 @@
+import { groupVitalReadings } from './bloodPressure'
 import { useEffect, useState } from 'react'
 import { dayPeriods, periodForInstant, periodForLocalTime, type DayPeriod } from './dayPeriods'
 import { kolkataDate, kolkataTime, localInstant } from './forms'
@@ -48,7 +49,7 @@ export function PeriodSchedule({ data, openCare }: {
     })),
   ].sort((a, b) => Date.parse(a.instant) - Date.parse(b.instant))
 
-  const completedVitals = data.vitals.filter(vital => belongs(vital.measured_at)).length
+  const completedVitals = groupVitalReadings(data.vitals.filter(vital => belongs(vital.measured_at))).length
   const handovers = data.observations.filter(note => belongs(note.created_at)).length
 
   return <section className="card">

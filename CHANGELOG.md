@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3
+
+- Added paired blood pressure entry in systolic/diastolic format and support for formatted rupee and percentage inputs.
+
 ## 0.2.2
 
 - Added secure email password recovery and clearer caregiver sign-in errors.
