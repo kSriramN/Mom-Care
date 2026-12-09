@@ -64,7 +64,7 @@ export function App({ auth, care, configurationError, invitation }: { auth?: Aut
   }
 
   const accountPanel = account ? <section className="card">
-    <h2>Caregiver account</h2><p>Signed in as {account.email}</p>
+    <h2>Your account</h2><p>Signed in as {account.email}</p>
     <button className="primary" onClick={signOut} disabled={signingOut}>{signingOut ? 'Signing out…' : 'Sign out'}</button>
     {signOutError && <p className="error" role="alert">Sign-out failed. Please try again.</p>}
   </section> : auth && account === undefined

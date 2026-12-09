@@ -2,6 +2,8 @@
 
 ## 0.2.5
 
+- Added an orange and gray theme in light and dark modes and clarified the signed-in user’s patient access label.
+
 - Added email-bound caregiver invitations and in-app registration with a user-chosen password.
 - Added itemized expense summaries with optional descriptions for WhatsApp sharing.
 

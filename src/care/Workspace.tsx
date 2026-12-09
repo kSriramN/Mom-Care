@@ -92,7 +92,7 @@ export function Workspace({ store, userId, page, go }: { store: CareStore; userI
         <label>Patient<select value={current.id} onChange={event => setSelected(event.target.value)}>
           {patients.map(patient => <option key={patient.id} value={patient.id}>{patient.name}</option>)}
         </select></label>
-        <span className="status">{current.membership.role}</span>
+        <span className="status">Your access: <span className="role-label">{current.membership.role}</span></span>
       </section>
       {page === 'More'
         ? <>
