@@ -54,6 +54,7 @@ export interface CareStore {
   revokeMember(patient: string, user: string): Promise<void>
   list<T extends CareTable>(table: T, patient: string, order: keyof Tables[T] & string): Promise<Tables[T][]>
   add<T extends Insertable>(table: T, patient: string, data: Partial<Omit<Tables[T], 'id'>>): Promise<void>
+  recordBloodPressure(patient: string, measuredAt: string, reading: { systolic: number; diastolic: number }): Promise<void>
   archiveItem(patient: string, entity: ArchiveEntity, id: string, reason: string): Promise<void>
   reconcileDose(id: string, status: Exclude<Outcome, 'uncertain'>, notes: string): Promise<void>
   createDose(schedule: string, time: string): Promise<void>

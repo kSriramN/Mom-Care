@@ -1,3 +1,4 @@
+import { groupVitalReadings } from './bloodPressure'
 import { PeriodSchedule } from './PeriodSchedule'
 import { Activity, CalendarDays, Clock, Pill, Utensils } from 'lucide-react'
 import { kolkataDate, kolkataTime, localInstant } from './forms'
@@ -11,7 +12,7 @@ export function Dashboard({ data, openCare }: { data: CareData; openCare: (tab: 
   const plans = data.plans.filter(plan => plan.verified_at && !plan.archived_at)
   const todayFeeds = new Set(data.feeds.filter(feed => kolkataDate(new Date(feed.scheduled_at)) === today).map(feed => feed.plan_id))
   const fed = plans.filter(plan => todayFeeds.has(plan.id)).length
-  const vitalCount = data.vitals.filter(vital => kolkataDate(new Date(vital.measured_at)) === today).length
+  const vitalCount = groupVitalReadings(data.vitals.filter(vital => kolkataDate(new Date(vital.measured_at)) === today)).length
   const total = plans.length + todayDoses.length
   const latest = data.observations.slice(0, 3)
   const appointment = data.appointments.filter(item => new Date(item.starts_at) >= now).at(-1)

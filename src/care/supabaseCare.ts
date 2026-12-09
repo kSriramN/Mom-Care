@@ -1,3 +1,4 @@
+import { systolicMetric, diastolicMetric } from './bloodPressure'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { CareStore, Member, Patient, PatientDetails, Tables } from './care'
 
@@ -59,6 +60,14 @@ export function createCareStore(client: SupabaseClient): CareStore {
     async add(table, patient, data) {
       const result = await client.from(table).insert({ ...data, patient_id: patient })
       if (result.error) throw result.error
+    },
+    async recordBloodPressure(patient, measuredAt, reading) {
+      const base = { patient_id: patient, measured_at: measuredAt, unit: 'mmHg' }
+      const { error } = await client.from('vitals').insert([
+        { ...base, metric: systolicMetric, value: reading.systolic },
+        { ...base, metric: diastolicMetric, value: reading.diastolic },
+      ])
+      if (error) throw error
     },
     archiveItem: (p_patient, p_entity, p_id, p_reason) => rpc('archive_care_item', { p_patient, p_entity, p_id, p_reason }),
     reconcileDose: (p_id, p_status, p_notes) => rpc('reconcile_dose', { p_id, p_status, p_notes }),

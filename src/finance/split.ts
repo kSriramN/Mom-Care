@@ -8,6 +8,19 @@ export function parsePaise(input: string): number {
   return paise
 }
 
+export function parseRupees(input: string): number {
+  const value = input.trim().replace(/^₹\s*/, '')
+  if (value.includes(',') &&
+    !/^(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})(?:\.\d{1,2})?$/.test(value)) {
+    throw new Error('Enter a rupee amount such as 1500.50 or ₹1,500.50.')
+  }
+  return parsePaise(value.replaceAll(',', ''))
+}
+
+export function parsePercentage(input: string): number {
+  return parsePaise(input.trim().replace(/%$/, ''))
+}
+
 export function splitExpense(total: number, method: SplitMethod, values: number[]): number[] {
   if (!Number.isSafeInteger(total) || total <= 0 || values.length === 0) {
     throw new Error('Enter a positive expense and at least one participant.')

@@ -70,3 +70,7 @@ Home opens to the current India Standard Time period by default. Morning covers 
 In **Supabase → Authentication → URL Configuration**, set the Site URL to the published app origin and add the reset callback to Redirect URLs. For the production site, add `https://sevasethu.netlify.app/reset-password`. Use the standard Supabase recovery email template with `{{ .ConfirmationURL }}`. Configure custom SMTP if recovery email must reach addresses outside the Supabase project team. The default mail service only delivers to project team addresses.
 
 On the SevaSetu sign-in page, select **Forgot password?** and enter the caregiver's Auth email. After following the link, choose a new password and sign in. The reset page uses a separate in-memory session and does not open patient records. Password recovery does not change patient membership.
+
+## Record blood pressure
+
+In **Care → Vitals and handover → Log a vital**, choose **Blood pressure (mmHg)** and enter both numbers as displayed on the monitor, for example `110/50`. Both values are saved together with one timestamp. Previous single-value entries remain available. The existing database supports this without a migration.

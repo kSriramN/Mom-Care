@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatPaise, parsePaise, splitExpense } from './split'
+import { formatPaise, parsePaise, parseRupees, parsePercentage, splitExpense } from './split'
 
 describe('expense splitting', () => {
   it('allocates leftover paise in participant order for equal shares', () => {
@@ -31,4 +31,12 @@ describe('expense splitting', () => {
     expect(() => parsePaise('1.005')).toThrow()
     expect(() => parsePaise('90071992547410.00')).toThrow()
   })
+})
+
+it('accepts formatted rupee and percentage inputs without guessing invalid separators', () => {
+  expect(parseRupees('₹ 1,23,456.70')).toBe(12345670)
+  expect(parseRupees('12,345,678.90')).toBe(1234567890)
+  expect(() => parseRupees('1,23')).toThrow()
+  expect(parsePercentage('25.5%')).toBe(2550)
+  expect(() => parsePercentage('₹25')).toThrow()
 })
