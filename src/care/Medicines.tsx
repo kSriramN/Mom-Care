@@ -1,4 +1,4 @@
-import { DoseActions, doseLabels } from './DoseActions'
+import { DoseActions, doseLabels, useAutoPrepareDoses } from './DoseActions'
 import { displayInstructions } from './displayInstructions'
 import { SavedTextEditor } from './SavedTextEditor'
 import { ArchiveForm, careSafeguardsEnabled } from './ArchiveForm'
@@ -54,12 +54,18 @@ function Dose({ dose, schedule, patient, store, refresh }: { dose: Tables['dose_
 export function Medicines({ patient, store, data, refresh }: { patient: Patient; store: CareStore; data: CareData; refresh: () => void }) {
   const [date, setDate] = useState(kolkataDate)
   const owner = patient.membership.role === 'owner'
+  useAutoPrepareDoses(store, patient, date, refresh, data.schedules.length)
   const doses = data.doses.filter(dose => kolkataDate(new Date(dose.scheduled_at)) === date)
     .sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at))
+  const givenCount = doses.filter(dose => dose.status === 'given').length
   return <>
     <section className="card">
       <h2>Medication doses</h2>
       <label>Care date<input type="date" value={date} onChange={event => setDate(event.target.value)} /></label>
+      {doses.length > 0 && <div className="dose-summary" role="status">
+        <progress aria-label="Doses given" max={doses.length} value={givenCount} />
+        <span>{givenCount} of {doses.length} given</span>
+      </div>}
       {doses.length === 0 && <p>No medication doses are scheduled for this date.</p>}
       <ul className="rows">{doses.map(dose => <Dose key={dose.id} dose={dose}
         schedule={data.schedules.find(schedule => schedule.id === dose.schedule_id)}

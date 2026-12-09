@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- New indigo, violet and teal theme with a soft gradient background, glass-style cards and a floating mobile navigation bar, in light and dark modes. The orange theme is gone, including the app icon.
+- Mobile layout fixes: status labels and rupee amounts no longer split across lines, checkboxes are the right size, the patient selector and dose rows fit narrow phones.
+- Expenses can now be corrected: **Change amount or date** (event expenses also re-enter who paid and the split) and **Remove expense** with a reason. Removed expenses stop counting in totals and balances, and every change is kept in an audit table. Requires [migration 009](supabase/migrations/009_expense_amend_and_dose_tick.sql).
+- Medicines: a large **Dose given** tick with a one-step confirmation. Caregivers no longer need to claim first, and the day's doses are prepared automatically. Without migration 009 the tick falls back to the previous claim-then-confirm flow.
+
 ## 0.2.6
 
 - Changed the light-mode page and app launch background to white.

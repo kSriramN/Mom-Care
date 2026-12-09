@@ -16,7 +16,7 @@ export type Tables = {
   observations: Row & { notes: string; created_at: string; created_by: string }
   appointments: Row & { created_by: string; title: string; starts_at: string; ends_at: string | null; location: string | null; notes: string | null }
   expense_events: Row & { created_by: string; title: string; starts_on: string; status: 'open' | 'closed' }
-  expenses: Row & { created_by: string; event_id: string | null; title: string; category: string; amount_paise: number; paid_on: string; recurring?: boolean; payer_name?: string | null; notes: string | null }
+  expenses: Row & { created_by: string; event_id: string | null; title: string; category: string; amount_paise: number; paid_on: string; recurring?: boolean; payer_name?: string | null; notes: string | null; voided_at?: string | null }
   expense_participants: Row & { created_by: string; name: string; event_id: string }
   settlements: Row & { event_id: string; from_participant: string; to_participant: string; amount_paise: number; paid_at: string; reverses_id?: string | null }
 }
@@ -28,6 +28,10 @@ export type ExpenseInput = {
   p_request: string; p_patient: string; p_event: string | null; p_title: string; p_category: string;
   p_amount: number; p_paid_on: string; p_recurring: boolean; p_payer_name: string | null;
   p_payer: string | null; p_participants: string[]; p_shares: number[];
+}
+export type ExpenseAmendment = {
+  p_patient: string; p_expense: string; p_amount: number; p_paid_on: string
+  p_payer: string | null; p_participants: string[] | null; p_shares: number[] | null
 }
 export type NoteEntity = 'observations' | 'medical_records' | 'appointments'
 
@@ -43,6 +47,8 @@ export interface CareStore {
   createEvent(patient: string, title: string, start: string, end: string | null): Promise<void>
   addParticipant(patient: string, event: string, name: string): Promise<void>
   recordExpense(input: ExpenseInput): Promise<void>
+  amendExpense(input: ExpenseAmendment): Promise<void>
+  voidExpense(patient: string, expense: string, reason: string): Promise<void>
   settle(request: string, patient: string, event: string, from: string, to: string, amount: number): Promise<void>
   reverseSettlement(patient: string, event: string, settlement: string): Promise<void>
   closeEvent(patient: string, event: string): Promise<void>
@@ -62,6 +68,8 @@ export interface CareStore {
   confirmMedicationDraft(patient: string, schedule: Tables['medication_schedules'], start: string, end: string | null): Promise<void>
   createDose(schedule: string, time: string): Promise<void>
   claimDose(dose: string): Promise<void>
+  giveDose(dose: string): Promise<void>
+  prepareDoses(patient: string, date: string): Promise<number>
   finishDose(dose: string, outcome: Outcome, notes: string | null): Promise<void>
   upload(patient: string, record: string, file: File): Promise<void>
   openDocument(path: string): Promise<Blob>

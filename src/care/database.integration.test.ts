@@ -33,7 +33,7 @@ beforeAll(async () => {
     create publication supabase_realtime;
   `)
   // Exercise the production rollout in which draft confirmation shipped before optional archival.
-  for (const migration of ['001_foundation', '002_finance_ledger', '007_confirm_medication_draft', '003_care_safeguards', '004_care_note_corrections', '005_patient_transfer', '006_saved_text_corrections', '008_caregiver_invitations']) {
+  for (const migration of ['001_foundation', '002_finance_ledger', '007_confirm_medication_draft', '003_care_safeguards', '004_care_note_corrections', '005_patient_transfer', '006_saved_text_corrections', '008_caregiver_invitations', '009_expense_amend_and_dose_tick']) {
     await db.exec(await readFile(new URL(`../../supabase/migrations/${migration}.sql`, import.meta.url), 'utf8'))
   }
   await actAs(owner)
@@ -311,4 +311,85 @@ it('archives a health record for the patient owner and retains its attachments',
   await db.query(remove, [patient, id])
   expect((await db.query('select id from public.medical_records where id=$1 and archived_at is null', [id])).rows).toEqual([])
   expect((await db.query('select filename from public.documents where record_id=$1', [id])).rows).toEqual([{ filename: 'fixture.pdf' }])
+})
+
+it('amends and voids expenses with an audit trail and keeps event balances consistent', async () => {
+  await actAs(owner)
+  await db.query("select public.set_caregiver($1,$2,'caregiver',true)", [patient, caregiver])
+  await actAs(caregiver)
+  const standalone = '00000000-0000-4000-8000-000000000200'
+  await db.query("select public.record_expense($1,$2,null,'Fixture pharmacy bill','Pharmacy',10000,current_date,false,'Fixture payer',null,'{}','{}')", [standalone, patient])
+  await expect(db.query('select public.amend_expense($1,$2,0,current_date,null,null,null)', [patient, standalone])).rejects.toThrow(/Invalid expense/)
+  await db.query('select public.amend_expense($1,$2,12550,current_date,null,null,null)', [patient, standalone])
+  expect((await db.query('select amount_paise from public.expenses where id=$1', [standalone])).rows).toEqual([{ amount_paise: 12550 }])
+  await expect(db.query("select public.void_expense($1,$2,'  ')", [patient, standalone])).rejects.toThrow(/reason/)
+  await db.query("select public.void_expense($1,$2,'Entered twice')", [patient, standalone])
+  await expect(db.query('select public.amend_expense($1,$2,500,current_date,null,null,null)', [patient, standalone])).rejects.toThrow(/unavailable/)
+  expect((await db.query('select action,previous->>\'amount_paise\' as before,reason from public.expense_revisions where expense_id=$1 order by changed_at,action', [standalone])).rows)
+    .toEqual([{ action: 'amended', before: '10000', reason: null }, { action: 'voided', before: '12550', reason: 'Entered twice' }])
+
+  await actAs(outsider)
+  await expect(db.query('select public.amend_expense($1,$2,500,current_date,null,null,null)', [patient, standalone])).rejects.toThrow(/Access denied/)
+
+  await actAs(owner)
+  const event = (await db.query<{ id: string }>("select public.create_expense_event($1,'Synthetic amend event',current_date,null) as id", [patient])).rows[0].id
+  await db.query("select public.add_expense_participant($1,$2,'Participant A'), public.add_expense_participant($1,$2,'Participant B')", [patient, event])
+  const [payer, debtor] = (await db.query<{ id: string }>('select id from public.expense_participants where event_id=$1 order by name', [event])).rows.map(row => row.id)
+  const shared = '00000000-0000-4000-8000-000000000201'
+  await db.query("select public.record_expense($1,$2,$3,'Fixture room','Hospital',10100,current_date,false,null,$4,$5,$6)", [shared, patient, event, payer, [payer, debtor], [5050, 5050]])
+  const balances = () => db.query('select balance from public.expense_balances($1,$2) order by balance', [patient, event])
+
+  await actAs(caregiver)
+  await expect(db.query('select public.amend_expense($1,$2,20000,current_date,$3,$4,$5)', [patient, shared, payer, [payer, debtor], [10000, 10000]])).rejects.toThrow(/Access denied/)
+
+  await actAs(owner)
+  await expect(db.query('select public.amend_expense($1,$2,20000,current_date,$3,$4,$5)', [patient, shared, payer, [payer, debtor], [10000, 9999]])).rejects.toThrow(/allocation/)
+  await db.query('select public.amend_expense($1,$2,20000,current_date,$3,$4,$5)', [patient, shared, payer, [payer, debtor], [10000, 10000]])
+  expect((await balances()).rows).toEqual([{ balance: '-10000' }, { balance: '10000' }])
+
+  const settlement = '00000000-0000-4000-8000-000000000202'
+  await db.query('select public.record_settlement($1,$2,$3,$4,$5,4000)', [settlement, patient, event, debtor, payer])
+  await expect(db.query("select public.void_expense($1,$2,'Wrong event')", [patient, shared])).rejects.toThrow(/Reverse the recorded settlements/)
+  await db.query('select public.reverse_settlement($1,$2,$3)', [patient, event, settlement])
+  await db.query("select public.void_expense($1,$2,'Wrong event')", [patient, shared])
+  expect((await balances()).rows).toEqual([{ balance: '0' }, { balance: '0' }])
+  await db.query('select public.close_expense_event($1,$2)', [patient, event])
+  await expect(db.query('select public.amend_expense($1,$2,5,current_date,$3,$4,$5)', [patient, shared, payer, [payer], [5]])).rejects.toThrow(/unavailable|closed/)
+
+  await db.query("select public.set_caregiver($1,$2,'caregiver',false)", [patient, caregiver])
+})
+
+it('lets a caregiver prepare the day and tick a dose as given exactly once', async () => {
+  await actAs(owner)
+  const schedule = (await db.query<{ id: string }>(`
+    insert into public.medication_schedules(patient_id,name,dose,route,schedule_type,times_local,starts_on,verified_at,verified_by)
+    values($1,'Fictional tick medicine','Fixture quantity','Fixture route','fixed',array['08:00'::time,'20:00'::time],'2028-03-01',now(),auth.uid())
+    returning id
+  `, [patient])).rows[0].id
+
+  await actAs(outsider)
+  await expect(db.query('select public.prepare_doses($1,$2)', [patient, '2028-03-01'])).rejects.toThrow(/Access denied/)
+
+  await actAs(caregiver)
+  expect((await db.query('select public.prepare_doses($1,$2) as made', [patient, '2028-03-01'])).rows[0]).toMatchObject({ made: expect.any(Number) })
+  const doses = () => db.query<{ id: string; status: string }>('select id,status from public.dose_occurrences where schedule_id=$1 order by scheduled_at', [schedule])
+  expect((await doses()).rows.map(row => row.status)).toEqual(['pending', 'pending'])
+  await db.query('select public.prepare_doses($1,$2)', [patient, '2028-03-01'])
+  expect((await doses()).rows).toHaveLength(2)
+  await db.query('select public.prepare_doses($1,$2)', [patient, '2028-02-29'])
+  expect((await doses()).rows).toHaveLength(2)
+
+  const [morning] = (await doses()).rows
+  const competing = await Promise.allSettled([
+    db.query('select public.give_dose($1)', [morning.id]),
+    db.query('select public.give_dose($1)', [morning.id]),
+  ])
+  expect(competing.map(result => result.status).sort()).toEqual(['fulfilled', 'rejected'])
+  expect((await db.query('select status,claimed_by from public.dose_occurrences where id=$1', [morning.id])).rows).toEqual([{ status: 'given', claimed_by: caregiver }])
+  expect((await db.query<{ status: string }>('select status from public.dose_logs where occurrence_id=$1', [morning.id])).rows.map(row => row.status).sort())
+    .toEqual(['claimed', 'given'])
+  await expect(db.query('select public.give_dose($1)', [morning.id])).rejects.toThrow(/already recorded/)
+  await actAs(outsider)
+  const [, evening] = (await doses()).rows
+  await expect(db.query('select public.give_dose($1)', [evening?.id ?? morning.id])).rejects.toThrow(/unavailable|access denied/i)
 })

@@ -5,6 +5,15 @@ import type { CareStore, Member, Patient, PatientDetails, Tables } from './care'
 const bucket = 'sevasetu-medical'
 const allowedFiles = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
 
+function financeMessage(message: string) {
+  if (message.includes('Reverse the recorded settlements')) return 'Reverse the recorded settlements for this event before changing its expenses.'
+  if (message.includes('Closed') || message.includes('closed') || message.includes('unavailable')) return 'This expense can no longer be changed (it was removed or its event is closed).'
+  if (message.includes('Access denied')) return 'Only the patient owner, or the caregiver who added this expense, can change it.'
+  if (message.includes('allocation')) return 'The split must add up to the full amount.'
+  if (message.includes('reason')) return 'Enter a reason for removing this expense.'
+  return 'The expense could not be changed. Check your access and try again.'
+}
+
 export function createCareStore(client: SupabaseClient): CareStore {
   async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
     const { data, error } = await client.rpc(name, args)
@@ -28,6 +37,16 @@ export function createCareStore(client: SupabaseClient): CareStore {
     createEvent: (p_patient, p_title, p_start, p_end) => rpc('create_expense_event', { p_patient, p_title, p_start, p_end }),
     addParticipant: (p_patient, p_event, p_name) => rpc('add_expense_participant', { p_patient, p_event, p_name }),
     recordExpense: input => rpc('record_expense', input),
+    async amendExpense(input) {
+      const { error } = await client.rpc('amend_expense', input)
+      if (error?.code === 'PGRST202') throw new Error('Changing expenses needs Supabase migration 009.')
+      if (error) throw new Error(financeMessage(error.message))
+    },
+    async voidExpense(p_patient, p_expense, p_reason) {
+      const { error } = await client.rpc('void_expense', { p_patient, p_expense, p_reason })
+      if (error?.code === 'PGRST202') throw new Error('Removing expenses needs Supabase migration 009.')
+      if (error) throw new Error(financeMessage(error.message))
+    },
     settle: (p_request, p_patient, p_event, p_from, p_to, p_amount) => rpc('record_settlement', { p_request, p_patient, p_event, p_from, p_to, p_amount }),
     reverseSettlement: (p_patient, p_event, p_settlement) => rpc('reverse_settlement', { p_patient, p_event, p_settlement }),
     closeEvent: (p_patient, p_event) => rpc('close_expense_event', { p_patient, p_event }),
@@ -100,6 +119,19 @@ export function createCareStore(client: SupabaseClient): CareStore {
     },
     createDose: (p_schedule, p_time) => rpc('create_dose', { p_schedule, p_time }),
     claimDose: p_id => rpc('claim_dose', { p_id }),
+    async giveDose(p_id) {
+      const { error } = await client.rpc('give_dose', { p_id })
+      if (!error) return
+      if (error.code !== 'PGRST202') throw new Error('This dose could not be ticked. Someone may have recorded it already — refresh and check.')
+      // Migration 009 is not applied yet: use the original two-step flow.
+      await rpc('claim_dose', { p_id })
+      await rpc('finish_dose', { p_id, p_status: 'given', p_notes: null })
+    },
+    async prepareDoses(p_patient, p_date) {
+      const { data, error } = await client.rpc('prepare_doses', { p_patient, p_date })
+      if (error) return 0
+      return typeof data === 'number' ? data : 0
+    },
     finishDose: (p_id, p_status, p_notes) => rpc('finish_dose', { p_id, p_status, p_notes }),
     async upload(patient, record, file) {
       if (!allowedFiles.includes(file.type) || file.size === 0 || file.size > 10 * 1024 * 1024) {

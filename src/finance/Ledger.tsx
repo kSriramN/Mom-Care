@@ -56,8 +56,59 @@ function ExpenseForm({ patient, store, event, participants, refresh }: {
   </EditForm>
 }
 
-function Entries({ expenses, patient, store, writable, refresh }: {
+function ExpenseChanges({ expense, patient, store, participants, refresh }: {
+  expense: Tables['expenses']; patient: Patient; store: CareStore; participants: Tables['expense_participants'][]; refresh: () => void
+}) {
+  const [method, setMethod] = useState<SplitMethod>('equal')
+  const owner = patient.membership.role === 'owner'
+  if (!owner && expense.created_by !== patient.membership.user_id) return null
+  const shared = !!expense.event_id
+  return <div className="expense-actions">
+    <details><summary>Change amount or date</summary>
+      <EditForm label="Save changes" save={async values => {
+        const amount = parseRupees(field(values, 'amount'))
+        if (amount <= 0) throw new Error('Enter a positive amount.')
+        const shares = shared ? splitExpense(amount, method, participants.map(person =>
+          method === 'equal' ? 0 : (method === 'percentage' ? parsePercentage : parseRupees)(field(values, person.id)))) : null
+        await store.amendExpense({
+          p_patient: patient.id, p_expense: expense.id, p_amount: amount, p_paid_on: field(values, 'paid'),
+          p_payer: shared ? field(values, 'payer') : null, p_participants: shared ? participants.map(person => person.id) : null, p_shares: shares,
+        })
+        refresh()
+      }}>
+        <div className="form-row">
+          <label>Amount (₹)<input name="amount" inputMode="decimal" defaultValue={(expense.amount_paise / 100).toFixed(2)} required /></label>
+          <label>Paid on<input name="paid" type="date" defaultValue={expense.paid_on} required /></label>
+        </div>
+        {shared && <>
+          <p>Choose who paid and how the new amount is split.</p>
+          <label>Paid by<select name="payer" required defaultValue="">
+            <option value="" disabled>Choose payer</option>
+            {participants.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
+          </select></label>
+          <label>Split<select value={method} onChange={event => setMethod(event.target.value as SplitMethod)}>
+            <option value="equal">Equal shares</option><option value="percentage">Percentage</option><option value="custom">Exact amounts</option>
+          </select></label>
+          {method !== 'equal' && <div className="form-row" key={method}>{participants.map(person =>
+            <label key={person.id}>{person.name} ({method === 'percentage' ? '%' : '₹'})<input name={person.id} inputMode="decimal" required /></label>)}</div>}
+        </>}
+      </EditForm>
+    </details>
+    <details><summary>Remove expense</summary>
+      <p>The expense stops counting in totals and balances. A private history of the change is kept.</p>
+      <EditForm label="Remove expense" save={async values => {
+        await store.voidExpense(patient.id, expense.id, field(values, 'reason'))
+        refresh()
+      }}>
+        <label>Reason for removing<textarea name="reason" required maxLength={2000} /></label>
+      </EditForm>
+    </details>
+  </div>
+}
+
+function Entries({ expenses, patient, store, writable, refresh, participants = [] }: {
   expenses: Tables['expenses'][]; patient: Patient; store: CareStore; writable: boolean; refresh: () => void
+  participants?: Tables['expense_participants'][]
 }) {
   return expenses.length ? <ul className="rows">{expenses.map(expense => <li key={expense.id}>
     <div><strong>{expense.title}</strong><p>{expense.category} · {expense.paid_on}{expense.recurring && ' · Recurring'}</p>
@@ -70,8 +121,9 @@ function Entries({ expenses, patient, store, writable, refresh }: {
           { key: 'notes', label: 'Expense note', value: expense.notes, multiline: true },
           ...(!expense.event_id ? [{ key: 'payer_name', label: 'Payer name', value: expense.payer_name ?? null }] : []),
         ]} />}
+      {writable && <ExpenseChanges expense={expense} patient={patient} store={store} participants={participants} refresh={refresh} />}
     </div>
-    <strong>{Number.isSafeInteger(expense.amount_paise) ? formatPaise(expense.amount_paise) : 'Amount exceeds display range'}</strong>
+    <strong className="amount">{Number.isSafeInteger(expense.amount_paise) ? formatPaise(expense.amount_paise) : 'Amount exceeds display range'}</strong>
   </li>)}</ul> : <p>No expenses have been recorded.</p>
 }
 
@@ -85,7 +137,7 @@ function EventLedger({ patient, store, data, event, refresh, writable }: {
   const people = data.participants.filter(person => person.event_id === event.id).sort((a, b) => a.id.localeCompare(b.id))
   const writer = writable && event.status === 'open'
   const owner = writer && patient.membership.role === 'owner'
-  const entries = data.expenses.filter(item => item.event_id === event.id)
+  const entries = data.expenses.filter(item => item.event_id === event.id && !item.voided_at)
   const settlements = data.settlements.filter(item => item.event_id === event.id)
   const labelFor = (id: string) => people.find(person => person.id === id)?.name ?? 'Participant'
 
@@ -109,7 +161,7 @@ function EventLedger({ patient, store, data, event, refresh, writable }: {
     <summary><strong>{event.title}</strong><span>{event.starts_on} · {event.status === 'open' ? 'Open' : 'Closed'}</span></summary>
     {writer && <SavedTextEditor store={store} patient={patient} entity="expense_events" id={event.id} author={event.created_by}
       refresh={refresh} fields={[{ key: 'title', label: 'Event title', value: event.title, required: true }]} />}
-    <Entries expenses={entries} patient={patient} store={store} writable={writer} refresh={refresh} />
+    <Entries expenses={entries} patient={patient} store={store} writable={writer} refresh={refresh} participants={people} />
     <h3>Participants</h3>
     {people.length ? <ul className="rows">{people.map(person => {
       const balance = balances.find(item => item.participant_id === person.id)?.balance
@@ -172,7 +224,7 @@ export function Ledger({ patient, store, data, refresh }: { patient: Patient; st
   const finance = patient.membership.role === 'owner' || patient.membership.finance_access
   if (!finance) return <section className="card"><h2>Patient expenses</h2><p>Your patient role does not include finance access.</p></section>
   const writable = financeWritesEnabled && patient.membership.role !== 'viewer'
-  const standalone = data.expenses.filter(expense => !expense.event_id)
+  const standalone = data.expenses.filter(expense => !expense.event_id && !expense.voided_at)
   return <>
     <section className="card"><h2>Medical expenses</h2>
       {!financeWritesEnabled && <p>Expense recording is off for this deployment. The administrator needs to apply migration 002 and enable the finance ledger.</p>}

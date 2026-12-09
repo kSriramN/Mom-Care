@@ -16,7 +16,7 @@ const jwt = [
 async function fakeSupabase(page: Page) {
   const seen: URL[] = []
   let readings: object[] = []
-  const expenses: object[] = []
+  let expenses: Record<string, unknown>[] = []
   let dose: { id: string; schedule_id: string; scheduled_at: string; status: string; claimed_by: string | null; notes: null } | undefined
   let betaTitle = 'Fixture record B'
   let betaArchivedAt: string | null = null
@@ -43,8 +43,24 @@ async function fakeSupabase(page: Page) {
     }
     if (url.pathname === '/rest/v1/rpc/record_expense') {
       const { p_title, p_category, p_amount, p_paid_on, p_payer_name } = route.request().postDataJSON()
-      expenses.push({ id: 'expense-fixture', title: p_title, category: p_category, amount_paise: p_amount,
+      expenses.push({ id: 'expense-fixture-' + expenses.length, title: p_title, category: p_category, amount_paise: p_amount,
         paid_on: p_paid_on, payer_name: p_payer_name, created_by: accountId, notes: null, event_id: null })
+      return route.fulfill({ headers, status: 204 })
+    }
+    if (url.pathname === '/rest/v1/rpc/amend_expense') {
+      const input = route.request().postDataJSON()
+      expenses = expenses.map(item => item.id === input.p_expense ? { ...item, amount_paise: input.p_amount, paid_on: input.p_paid_on } : item)
+      return route.fulfill({ headers, status: 204 })
+    }
+    if (url.pathname === '/rest/v1/rpc/void_expense') {
+      const input = route.request().postDataJSON()
+      expect(input.p_reason).toBe('Entered twice')
+      expenses = expenses.filter(item => item.id !== input.p_expense)
+      return route.fulfill({ headers, status: 204 })
+    }
+    if (url.pathname === '/rest/v1/rpc/give_dose' && dose) {
+      expect(route.request().postDataJSON().p_id).toBe(dose.id)
+      dose = { ...dose, status: 'given', claimed_by: accountId }
       return route.fulfill({ headers, status: 204 })
     }
     if (url.pathname === '/rest/v1/expenses') return route.fulfill({ headers, json: expenses })
@@ -328,9 +344,59 @@ test('ticks a claimed medication dose as given from Home', async ({ page }) => {
   await page.getByRole('button', { name: 'Claim dose', exact: true }).click()
   const given = page.getByRole('checkbox', { name: 'Dose given' })
   await given.click()
+  await page.getByRole('button', { name: 'Yes, mark given' }).click()
   await expect(given).toBeChecked()
   await expect(given).toBeDisabled()
   await expect(page.getByText('Given', { exact: true })).toBeVisible()
+})
+
+test('ticks an unclaimed dose as given in one confirmed step', async ({ page }) => {
+  await fakeSupabase(page)
+  await page.clock.setFixedTime(new Date('2027-01-01T03:00:00Z'))
+  await page.goto('/')
+  await page.getByLabel('Email').fill(user.email)
+  await page.getByLabel('Password').fill('fictional-password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByRole('combobox', { name: 'Patient', exact: true }).selectOption(beta)
+  await page.getByRole('button', { name: 'Prepare dose', exact: true }).click()
+  const given = page.getByRole('checkbox', { name: 'Dose given' })
+  await given.click()
+  await expect(page.getByText('as given?')).toBeVisible()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(given).not.toBeChecked()
+  await given.click()
+  await page.getByRole('button', { name: 'Yes, mark given' }).click()
+  await expect(given).toBeChecked()
+  await expect(given).toBeDisabled()
+})
+
+test('changes the amount of an expense and removes another with a reason', async ({ page }) => {
+  await fakeSupabase(page)
+  await page.goto('/')
+  await page.getByLabel('Email').fill(user.email)
+  await page.getByLabel('Password').fill('fictional-password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByRole('combobox', { name: 'Patient', exact: true }).selectOption(beta)
+  await page.getByRole('button', { name: 'Expenses', exact: true }).click()
+  await page.getByText('Add expense', { exact: true }).click()
+  for (const [title, amount] of [['Fixture supplies', '100'], ['Duplicate entry', '50']]) {
+    await page.getByLabel('What was it for?').fill(title)
+    await page.getByLabel('Category').fill('Supplies')
+    await page.getByLabel('Amount (₹)', { exact: true }).first().fill(amount)
+    await page.getByLabel('Payer', { exact: true }).first().fill('Fixture payer')
+    await page.getByRole('button', { name: 'Record expense' }).click()
+    await expect(page.getByText(title, { exact: true })).toBeVisible()
+  }
+  await expect(page.getByText('₹100.00', { exact: true })).toBeVisible()
+  await page.getByText('Change amount or date').first().click()
+  await page.getByLabel('Amount (₹)', { exact: true }).nth(1).fill('125.50')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByText('₹125.50', { exact: true })).toBeVisible()
+  await page.locator('summary', { hasText: 'Remove expense' }).last().click()
+  await page.getByLabel('Reason for removing').last().fill('Entered twice')
+  await page.getByRole('button', { name: 'Remove expense' }).click()
+  await expect(page.getByText('Duplicate entry', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('Fixture supplies', { exact: true })).toBeVisible()
 })
 
 test('checks the deployed app build and reloads only when asked', async ({ page }) => {

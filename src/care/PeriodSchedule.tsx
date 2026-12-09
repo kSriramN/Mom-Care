@@ -1,4 +1,4 @@
-import { DoseActions, PrepareDose, doseLabels } from './DoseActions'
+import { DoseActions, PrepareDose, doseLabels, useAutoPrepareDoses } from './DoseActions'
 import type { CareStore, Patient } from './care'
 import { groupVitalReadings } from './bloodPressure'
 import { useEffect, useState } from 'react'
@@ -23,6 +23,7 @@ export function PeriodSchedule({ data, patient, store, refresh, openCare }: {
   }, [])
   const period = selected ?? periodForInstant(now)
   const date = kolkataDate(now)
+  useAutoPrepareDoses(store, patient, date, refresh, data.schedules.length)
   const belongs = (instant: string) => {
     const time = new Date(instant)
     return kolkataDate(time) === date && periodForInstant(time) === period
