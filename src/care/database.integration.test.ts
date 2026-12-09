@@ -32,7 +32,8 @@ beforeAll(async () => {
     grant select,insert on storage.objects to authenticated;
     create publication supabase_realtime;
   `)
-  for (const migration of ['001_foundation', '002_finance_ledger', '003_care_safeguards', '004_care_note_corrections', '005_patient_transfer', '006_saved_text_corrections', '007_confirm_medication_draft', '008_caregiver_invitations']) {
+  // Exercise the production rollout in which draft confirmation shipped before optional archival.
+  for (const migration of ['001_foundation', '002_finance_ledger', '007_confirm_medication_draft', '003_care_safeguards', '004_care_note_corrections', '005_patient_transfer', '006_saved_text_corrections', '008_caregiver_invitations']) {
     await db.exec(await readFile(new URL(`../../supabase/migrations/${migration}.sql`, import.meta.url), 'utf8'))
   }
   await actAs(owner)
