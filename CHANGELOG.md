@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.7
+
+- Added audited expense amount corrections and refreshed responsive cards, including long patient names on mobile.
+
 ## 0.2.6
 
 - Changed the light-mode page and app launch background to white.

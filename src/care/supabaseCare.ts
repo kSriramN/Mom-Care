@@ -27,6 +27,13 @@ export function createCareStore(client: SupabaseClient): CareStore {
     eventBalances: (p_patient, p_event) => rpc('expense_balances', { p_patient, p_event }),
     createEvent: (p_patient, p_title, p_start, p_end) => rpc('create_expense_event', { p_patient, p_title, p_start, p_end }),
     addParticipant: (p_patient, p_event, p_name) => rpc('add_expense_participant', { p_patient, p_event, p_name }),
+    async correctExpenseAmount(p_patient, p_expense, p_expected, p_amount) {
+      const { error } = await client.rpc('correct_expense_amount', { p_patient, p_expense, p_expected, p_amount })
+      if (error?.code === 'PGRST202') throw new Error('Changing expense amounts requires Supabase migration 009.')
+      if (error?.code === '40001') throw new Error('The amount changed. Refresh before trying again.')
+      if (error?.code === '55000') throw new Error('Reverse existing event settlements before changing expense amounts.')
+      if (error) throw new Error('Could not change the amount. Check your access and whether the event is open.')
+    },
     recordExpense: input => rpc('record_expense', input),
     settle: (p_request, p_patient, p_event, p_from, p_to, p_amount) => rpc('record_settlement', { p_request, p_patient, p_event, p_from, p_to, p_amount }),
     reverseSettlement: (p_patient, p_event, p_settlement) => rpc('reverse_settlement', { p_patient, p_event, p_settlement }),

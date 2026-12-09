@@ -56,10 +56,29 @@ function ExpenseForm({ patient, store, event, participants, refresh }: {
   </EditForm>
 }
 
+function EditExpenseAmount({ expense, patient, store, refresh }: {
+  expense: Tables['expenses']; patient: Patient; store: CareStore; refresh: () => void
+}) {
+  return <details className="amount-editor">
+    <summary>Edit amount</summary>
+    {expense.event_id && <p>Existing shares and contributions will be adjusted in the same proportions. Reverse any active settlements first.</p>}
+    <EditForm label="Save corrected amount" save={async values => {
+      const amount = parseRupees(field(values, 'corrected-amount'))
+      if (amount <= 0) throw new Error('Enter a positive amount.')
+      await store.correctExpenseAmount(patient.id, expense.id, expense.amount_paise, amount)
+      refresh()
+    }}>
+      <label>Corrected amount (₹)
+        <input name="corrected-amount" inputMode="decimal" defaultValue={formatPaise(expense.amount_paise)} required />
+      </label>
+    </EditForm>
+  </details>
+}
+
 function Entries({ expenses, patient, store, writable, refresh }: {
   expenses: Tables['expenses'][]; patient: Patient; store: CareStore; writable: boolean; refresh: () => void
 }) {
-  return expenses.length ? <ul className="rows">{expenses.map(expense => <li key={expense.id}>
+  return expenses.length ? <ul className="rows">{expenses.map(expense => <li className="expense-entry" key={expense.id}>
     <div><strong>{expense.title}</strong><p>{expense.category} · {expense.paid_on}{expense.recurring && ' · Recurring'}</p>
       {expense.payer_name && <p>Paid by {expense.payer_name}</p>}
       {expense.notes && <p>{expense.notes}</p>}
@@ -70,6 +89,9 @@ function Entries({ expenses, patient, store, writable, refresh }: {
           { key: 'notes', label: 'Expense note', value: expense.notes, multiline: true },
           ...(!expense.event_id ? [{ key: 'payer_name', label: 'Payer name', value: expense.payer_name ?? null }] : []),
         ]} />}
+      {writable && Number.isSafeInteger(expense.amount_paise) &&
+        (patient.membership.role === 'owner' || expense.created_by === patient.membership.user_id) &&
+        <EditExpenseAmount key={expense.id + ':' + expense.amount_paise} expense={expense} patient={patient} store={store} refresh={refresh} />}
     </div>
     <strong>{Number.isSafeInteger(expense.amount_paise) ? formatPaise(expense.amount_paise) : 'Amount exceeds display range'}</strong>
   </li>)}</ul> : <p>No expenses have been recorded.</p>
